@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: selibplat.h 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: selibplat.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2014 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,8 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://realtimelogic.com
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -48,27 +46,29 @@
 #include <string.h>
 #include <windows.h>
 #include <winsock2.h>
+#include <ws2tcpip.h>
 
-#define WINFD_SET(sock,fd) FD_SET((u_int)sock, fd)
+#define SOCKET UINT_PTR
+#define SOCKET_constructor(o, ctx) ((void)(ctx), (*(o) = INVALID_SOCKET))
+#define WINFD_SET(sock,fd) FD_SET((sock), (fd))
 
 #ifdef SELIB_C
 
-#include <ws2tcpip.h>
-
 #ifndef NO_getaddrinfo
 #define X_se_connect
-int se_connect(int* sock, const char* address, U16 port)
+int se_connect(SOCKET* sock, const char* address, U16 port)
 {
    int retVal=-3;
    struct addrinfo* ptr;
    struct addrinfo* result = 0;
+   *sock=INVALID_SOCKET;
    if(getaddrinfo(address, 0, 0, &result))
       return -2;
    for(ptr=result ; ptr ; ptr=ptr->ai_next)
    {
-      int sockfd;
+      SOCKET sockfd;
       sockfd=socket(ptr->ai_family, ptr->ai_socktype, ptr->ai_protocol);
-      if(sockfd < 0)
+      if(sockfd == INVALID_SOCKET)
       {
          retVal=-1;
       }
@@ -82,7 +82,7 @@ int se_connect(int* sock, const char* address, U16 port)
          else
             goto L_close;
          ioctlsocket(sockfd, FIONBIO, &nonBlock);
-         if(connect(sockfd, ptr->ai_addr, ptr->ai_addrlen) < 0)
+         if(connect(sockfd, ptr->ai_addr, (int)ptr->ai_addrlen) == SOCKET_ERROR)
          {
             if(WSAGetLastError() == WSAEWOULDBLOCK)
             {
@@ -92,7 +92,7 @@ int se_connect(int* sock, const char* address, U16 port)
                WINFD_SET(sockfd, &fds);
                tv.tv_sec = 3;
                tv.tv_usec = 0;
-               if(select(sockfd + 1, 0, &fds, 0, &tv)==1)
+               if(select(0, 0, &fds, 0, &tv)==1)
                {
                   struct sockaddr_in6 in6;
                   int size=sizeof(struct sockaddr_in6);

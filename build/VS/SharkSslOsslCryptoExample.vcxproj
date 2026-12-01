@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{8BFDCC25-4269-5860-9C17-55B6E2C33F9A}</ProjectGuid>
+  </PropertyGroup>
+  <Import Project="SharkSSL.props" />
+  <Import Project="SharkSSLOpenSSL.props" />
+  <ItemGroup>
+    <ClCompile Include="..\..\examples\openssl\SharkSslOsslCryptoExample.c" />
+    <ClCompile Include="..\..\examples\openssl\SharkSslOsslExample.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="SharkSSLOpenSSL.vcxproj">
+      <Project>{2EF3377D-3F76-5469-ABE4-CB16D4F9782D}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

@@ -1,0 +1,73 @@
+/*
+ *     ____             _________                __                _
+ *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
+ *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
+ *  / _, _/  __/ /_/ / / / / / / / / / / /  __/ /___/ /_/ / /_/ / / /__
+ * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
+ *                                                       /____/
+ *
+ *                 SharkSSL Embedded SSL/TLS Stack
+ ****************************************************************************
+ *   PROGRAM MODULE
+ *
+ *   $Id: rsa.h 7039 2026-11-30 20:47:43Z wini $
+ *
+ *   COPYRIGHT:  Real Time Logic LLC, 2026
+ *
+ *   This software is copyrighted by and is the sole property of Real
+ *   Time Logic LLC.  All rights, title, ownership, or other interests in
+ *   the software remain the property of Real Time Logic LLC. This
+ *   software may only be used in accordance with the terms and
+ *   conditions stipulated in the corresponding license agreement under
+ *   which the software has been supplied. Any unauthorized use,
+ *   duplication, transmission, distribution, or disclosure of this
+ *   software is expressly forbidden.
+ *
+ *   This Copyright notice may not be removed or modified without prior
+ *   written consent of Real Time Logic LLC.
+ *
+ *   Real Time Logic LLC. reserves the right to modify this software
+ *   without notice.
+ *
+ *               https://realtimelogic.com
+ ****************************************************************************
+ */
+
+/*
+ *   RSA message signature controls.
+ */
+
+#ifndef SHARKSSL_OPENSSL_RSA_H
+#define SHARKSSL_OPENSSL_RSA_H
+#include <SharkSslOsslConfig.h>
+#if SHARKSSL_OSSL_HAS_PKEY
+#include <openssl/evp.h>
+#define RSA_PKCS1_PADDING 1
+#define RSA_NO_PADDING 3
+#define RSA_PKCS1_OAEP_PADDING 4
+#define RSA_PKCS1_PSS_PADDING 6
+#define RSA_PSS_SALTLEN_DIGEST (-1)
+#define RSA_PSS_SALTLEN_AUTO (-2)
+#define RSA_PSS_SALTLEN_MAX_SIGN RSA_PSS_SALTLEN_AUTO
+#define RSA_PSS_SALTLEN_MAX (-3)
+#define RSA_PSS_SALTLEN_AUTO_DIGEST_MAX (-4)
+#define EVP_PKEY_CTX_set_rsa_padding SharkSslOssl_EVP_PKEY_CTX_set_rsa_padding
+#define EVP_PKEY_CTX_get_rsa_padding SharkSslOssl_EVP_PKEY_CTX_get_rsa_padding
+#define EVP_PKEY_CTX_set_rsa_pss_saltlen SharkSslOssl_EVP_PKEY_CTX_set_rsa_pss_saltlen
+#define EVP_PKEY_CTX_get_rsa_pss_saltlen SharkSslOssl_EVP_PKEY_CTX_get_rsa_pss_saltlen
+#define EVP_PKEY_CTX_set_rsa_mgf1_md SharkSslOssl_EVP_PKEY_CTX_set_rsa_mgf1_md
+#define EVP_PKEY_CTX_get_rsa_mgf1_md SharkSslOssl_EVP_PKEY_CTX_get_rsa_mgf1_md
+#ifdef __cplusplus
+extern "C" {
+#endif
+int EVP_PKEY_CTX_set_rsa_padding(EVP_PKEY_CTX*, int);
+int EVP_PKEY_CTX_get_rsa_padding(EVP_PKEY_CTX*, int*);
+int EVP_PKEY_CTX_set_rsa_pss_saltlen(EVP_PKEY_CTX*, int);
+int EVP_PKEY_CTX_get_rsa_pss_saltlen(EVP_PKEY_CTX*, int*);
+int EVP_PKEY_CTX_set_rsa_mgf1_md(EVP_PKEY_CTX*, const EVP_MD*);
+int EVP_PKEY_CTX_get_rsa_mgf1_md(EVP_PKEY_CTX*, const EVP_MD**);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#endif

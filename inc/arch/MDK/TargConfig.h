@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 5983 2026-09-11 20:35:13Z gianluca $
+ *   $Id: TargConfig.h 7050 2026-12-01 19:13:16Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2016 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,25 +29,14 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
- *               http://www.sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 #ifndef _SharkSsl_TargConfig_h
 #define _SharkSsl_TargConfig_h
 
 #include <cmsis_os.h>
 #include <time.h>
-
-
-#if !defined(B_BIG_ENDIAN) && !defined(B_LITTLE_ENDIAN)
-#ifdef __ARM_BIG_ENDIAN
-#define B_BIG_ENDIAN
-#else
-#define B_LITTLE_ENDIAN
-#endif
-#endif
 
 
 #ifndef NDEBUG
@@ -141,25 +130,29 @@ typedef signed   long long S64;
 #endif
 typedef U8 BaBool;
 
-#ifdef EXT_SHARK_LIB
+/* Application clock: advancing seconds, with UTC Unix time required when
+ * SHARKSSL_CHECK_DATE is enabled. Repeated reads must not advance the clock.
+ * Supply this function, or define baGetUnixTime before including this header
+ * to map it to an application-declared function with the same contract.
+ */
+#ifndef baGetUnixTime
+extern
+#ifdef __cplusplus
+"C"
+#endif
 U32 baGetUnixTime(void);
+#endif
+
+#ifdef EXT_SHARK_LIB
 char *sharkStrchr(const char *s, int c);
 char *sharkStrstr(const char *haystack, const char *needle);
-#else
-/* The system tick is elapsed time, not Unix time. Override baGetUnixTime()
-   when certificate-date validation requires the actual wall clock. */
-#define baGetUnixTime()    osKernelSysTick()
 #endif
 
 typedef struct ThreadMutexBase
 {
    osMutexId mid;
    osMutexDef_t mdef;
-#ifdef __MBED_CMSIS_RTOS_CA9
-    int32_t mdata[4];
-#else
     int32_t mdata[3];
-#endif
 } ThreadMutexBase;
 
 void ThreadMutex_destructor(ThreadMutexBase* o);
@@ -215,5 +208,25 @@ void umm_init(void)
 
 #endif
 
+
+/* Supply the port default, then load application options and validate the
+ * final selection. The endian header defines the symbolic constants. */
+#ifdef __ARM_BIG_ENDIAN
+#ifndef BA_BYTE_ORDER
+#define BA_BYTE_ORDER BA_BYTE_ORDER_BIG_ENDIAN
+#endif
+#include "SharkSslConfigEndian.h"
+#if BA_BYTE_ORDER != BA_BYTE_ORDER_BIG_ENDIAN
+#error BA_BYTE_ORDER disagrees with MDK
+#endif
+#else
+#ifndef BA_BYTE_ORDER
+#define BA_BYTE_ORDER BA_BYTE_ORDER_LITTLE_ENDIAN
+#endif
+#include "SharkSslConfigEndian.h"
+#if BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN
+#error BA_BYTE_ORDER disagrees with MDK
+#endif
+#endif
 
 #endif  /* _SharkSsl_TargConfig_h */

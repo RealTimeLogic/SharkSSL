@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 5963 2026-09-10 21:54:48Z gianluca $
+ *   $Id: TargConfig.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,8 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
- *               http://www.sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 #ifndef _SharkSsl_TargConfig_h
 #define _SharkSsl_TargConfig_h
@@ -114,5 +112,29 @@ U32 baGetUnixTime(void)
    return t.SECONDS;
 }
 #endif  /* _SHARKSSL_C_ */
+
+/* Supply the port default, then load application options and validate the
+ * final selection. The endian header defines the symbolic constants. */
+#if !defined(PSP_ENDIAN) || !defined(MQX_BIG_ENDIAN) || !defined(MQX_LITTLE_ENDIAN)
+#error Missing MQX byte-order declaration
+#elif PSP_ENDIAN == MQX_BIG_ENDIAN
+#ifndef BA_BYTE_ORDER
+#define BA_BYTE_ORDER BA_BYTE_ORDER_BIG_ENDIAN
+#endif
+#include "SharkSslConfigEndian.h"
+#if BA_BYTE_ORDER != BA_BYTE_ORDER_BIG_ENDIAN
+#error BA_BYTE_ORDER disagrees with MQX
+#endif
+#elif PSP_ENDIAN == MQX_LITTLE_ENDIAN
+#ifndef BA_BYTE_ORDER
+#define BA_BYTE_ORDER BA_BYTE_ORDER_LITTLE_ENDIAN
+#endif
+#include "SharkSslConfigEndian.h"
+#if BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN
+#error BA_BYTE_ORDER disagrees with MQX
+#endif
+#else
+#error Unsupported MQX byte order
+#endif
 
 #endif  /* _SharkSsl_TargConfig_h */

@@ -1,16 +1,14 @@
 # Eclipse Paho MQTT C with SharkSSL
 
-The following instructions explain how to run the Paho MQTT C client on the Zephyr RTOS, Linux, and Windows:
+Run the **unmodified Eclipse Paho MQTT C client** on Windows, Linux or the Zephyr real-time operating system (RTOS) on NXP's FRDM-RW612 board. The same publisher sends a numbered message to a public MQTT broker every two seconds. Watch the messages arrive on your computer with the included Python subscriber. Paho handles MQTT and sockets, and SharkSSL provides Transport Layer Security (TLS) through the OpenSSL calls Paho already makes. The Zephyr build uses Zephyr's native socket API and does not use SoDisp. [SharkSSL's OpenSSL adapter](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html)
 
-The NXP FRDM-RW612 runs the **unmodified Eclipse Paho MQTT C client** under Zephyr. Every two seconds, the board publishes a numbered message to a public MQTT broker. You can watch the messages arrive on your computer with the included Python subscriber. Windows and Linux run the same publisher code. Paho handles MQTT and sockets, and SharkSSL provides Transport Layer Security (TLS) through the OpenSSL calls Paho already makes. [SharkSSL's OpenSSL adapter](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html)
+Windows and Linux use SharkSSL's native cryptography. On the FRDM-RW612, SharkSSL requests cryptographic operations through the **Platform Security Architecture (PSA) Crypto API**. Trusted Firmware-M (TF-M) carries out those requests in a secure environment that the chip's Arm TrustZone hardware isolates from Zephyr. The supplied build files select the adapter settings, socket integration and platform startup for each target; Paho's source stays unchanged.
 
-On the RW612, SharkSSL requests cryptographic operations through Arm's **Platform Security Architecture (PSA) Crypto API**. Trusted Firmware-M (TF-M) carries out those requests in a secure environment that the chip's TrustZone hardware isolates from Zephyr. Your application can use that isolated crypto service through Paho's usual publish call, without adding chip-specific code to the MQTT client.
-
-This Paho example uses PSA through SharkSSL to encrypt its connection to the broker. It connects anonymously and has no client credentials to store. However, our Xedge example for Zephyr runs a Lua application server on the same board and also uses PSA to protect stored secrets. When a browser connects over HTTPS, Xedge asks TF-M to sign the handshake. The private key stays inside the secure environment. Xedge also encrypts the configuration file containing its user database with a key derived from a device-specific secret in TF-M. A copy of that file on another board stays unreadable. See [Xedge on the FRDM-RW612](https://github.com/RealTimeLogic/Xedge4Zephyr/blob/main/doc/frdm-rw612.md) for details.
+The publisher verifies the broker's identity and connects anonymously, so it needs no client certificate or broker account. For a server example that keeps its TLS private key in TF-M and uses PSA to protect stored credentials, see [Xedge on the FRDM-RW612](https://github.com/RealTimeLogic/Xedge4Zephyr/blob/main/doc/frdm-rw612.md).
 
 ## Clone Paho once
 
-From the **SharkSSL repository root**, clone the Paho version used by all three builds.
+You need Git and a local SharkSSL checkout. If needed, follow the [SharkSSL source checkout instructions](../../README.md#build-the-included-examples); the JSON library and desktop example builds are not required for Paho. From the **SharkSSL repository root**, clone the Paho version used by all three builds.
 
 ```sh
 git clone --depth 1 --branch v1.3.14 https://github.com/eclipse-paho/paho.mqtt.c.git integrations/paho-mqtt/paho.mqtt.c
@@ -20,11 +18,11 @@ Build the publisher for [Zephyr](#zephyr-on-the-nxp-frdm-rw612), [Windows](#wind
 
 ## Zephyr on the NXP FRDM-RW612
 
-The board uses Ethernet and needs only its internal SRAM for working memory. The publisher verifies the broker's identity. The public broker accepts anonymous MQTT clients, so you can run the example without a client certificate or broker account.
+The board uses Ethernet and needs only its internal SRAM for working memory. The supplied build includes PSA initialization, clock synchronization and the trusted CA list in flash. Follow the steps below to build and flash both Zephyr and its TF-M secure firmware.
 
 ### Prepare the Zephyr workspace
 
-On Linux or Windows Subsystem for Linux (WSL), install the Zephyr host tools and Arm toolchain (Zephyr SDK 1.0.0 works with this example). Activate the Python environment that contains `west`, Zephyr's build tool. Start at the SharkSSL repository root and keep the same shell open for the build. [Zephyr setup](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) · [NXP ZSDK release](https://github.com/nxp-zephyr/nxp-zsdk/releases/tag/nxp-v4.4.1.1)
+On Linux or Windows Subsystem for Linux (WSL), install the Zephyr host tools and Arm toolchain (Zephyr SDK 1.0.0 works with this example). Activate the Python environment that contains `west`, Zephyr's build tool. Use the [Zephyr setup guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) for host dependencies, Python and toolchain installation, then use the NXP workspace below for this board. Start at the SharkSSL repository root and keep the same shell open for the build. [NXP ZSDK release](https://github.com/nxp-zephyr/nxp-zsdk/releases/tag/nxp-v4.4.1.1)
 
 ```sh
 # Save the path to SharkSSL before switching workspaces.
@@ -112,7 +110,7 @@ Git ignores the Paho checkout and build outputs. To clean the Linux build, run `
 
 ## Watch the messages with Python
 
-Open a second terminal at the **SharkSSL repository root** on your computer. With Python 3.9 or newer, start the subscriber before or after starting the publisher.
+Open a second terminal at the **SharkSSL repository root** on your computer and activate a Python environment with Python 3.9 or newer. This requirement is for the subscriber; the Zephyr build uses the Python version required by its setup guide. Start the subscriber before or after starting the publisher.
 
 ```sh
 python -m pip install "paho-mqtt>=2.1,<3"
@@ -152,7 +150,6 @@ For a local test, install Mosquitto and the OpenSSL command-line tool. In a **se
 ```sh
 mkdir -p integrations/paho-mqtt/build/local-broker
 cd integrations/paho-mqtt/build/local-broker
-umask 077
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
   -subj /CN=Example-CA -addext 'basicConstraints=critical,CA:TRUE' \
   -addext 'keyUsage=critical,keyCertSign' -keyout ca.key -out ca.pem

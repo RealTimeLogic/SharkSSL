@@ -5,23 +5,21 @@
  *  / _, _/  __/ /_/ / / / / / / / / / / /  __/ /___/ /_/ / /_/ / / /__
  * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
  *                                                       /____/
+ *
+ *                 SharkSSL Embedded SSL/TLS Stack
  ****************************************************************************
  *   PROGRAM MODULE
  *
+ *   $Id: SharkMQTT.c 7039 2026-11-30 20:47:43Z wini $
  *
- *   This file is part of SharkMQTT:
- *             https://realtimelogic.com/products/sharkmqtt/
- *
- *   $Id: SharkMQTT.c 5853 2026-08-17 09:48:31Z gianluca $
- *
- *   COPYRIGHT:  Real Time Logic, 2015 - 2026
+ *   COPYRIGHT:  Real Time Logic LLC, 2015 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -31,7 +29,13 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
+ *               https://realtimelogic.com
+ ****************************************************************************
+ */
+
+/*
+ *   This file is part of SharkMQTT:
+ *   https://realtimelogic.com/products/sharkmqtt/
  */
 
 #include "SharkMQTT.h"
@@ -53,17 +57,17 @@
 
 #define SETB(bit, on) (on ? (1 << bit) : 0)
 
-#if defined(B_LITTLE_ENDIAN)
+#if (BA_BYTE_ORDER == BA_BYTE_ORDER_LITTLE_ENDIAN)
 static void
 netConvU16(U8* out, const U8* in)
 {
    out[0] = in[1];
    out[1] = in[0];
 }
-#elif defined(B_BIG_ENDIAN)
+#elif (BA_BYTE_ORDER == BA_BYTE_ORDER_BIG_ENDIAN)
 #define netConvU16(out, in) memcpy(out,in,2)
 #else
-#error ENDIAN_NEEDED_Define_one_of_B_BIG_ENDIAN_or_B_LITTLE_ENDIAN
+#error BA_BYTE_ORDER_must_select_a_supported_byte_order
 #endif
 
 
@@ -72,7 +76,7 @@ setBytes(U8* ptr, const U8* msg, U16 len)
 {
    netConvU16(ptr, (U8*)&len);
    ptr += 2;
-   memcpy(ptr, msg, len);
+   if(len) memcpy(ptr, msg, len);
    return ptr + len;
 }
 
@@ -177,11 +181,22 @@ SharkMQTT_terminateCon(SharkMQTT* o)
 {
    o->pongTmoCounter = 0;
    o->messageHeaderIx = 0;
+   o->packetHeaderLen = 0;
+   o->packetFieldsPending = 0;
    o->bytesRead = o->packetLen = o->msgLen = 0;
    o->overflowPtr = 0;
    o->overflowLen = 0;
    o->scon=0;
    se_close(&o->sock);
+}
+
+/* A KeyUpdate uses the same TLS output buffer as the next MQTT packet. */
+static U8*
+SharkMQTT_prepareSendBuf(SharkMQTT* o)
+{
+   U8* buf = seSec_prepareSendBuf(o->scon, &o->sock);
+   if(!buf) SharkMQTT_terminateCon(o);
+   return buf;
 }
 
 
@@ -191,6 +206,7 @@ SharkMQTT_rawRead(SharkMQTT* o, U8** buf)
    U8* ptr;
    int len;
    int newPacket = FALSE;
+   if(!o->recPackHeader) return SMQTTE_OVERFLOW;
    if(o->overflowPtr)
    {
       len = o->overflowLen;
@@ -213,16 +229,26 @@ SharkMQTT_rawRead(SharkMQTT* o, U8** buf)
       }
       ptr = *buf;
    }
-   /* Copy fixed header and payload length into frame header */
-   while( (o->messageHeaderIx < 2) || /* fixed header */
+   *buf = ptr;
+   /* Once fields or payload are being read, messageHeaderIx no longer
+      identifies a remaining-length byte. */
+   while(!o->packetFieldsPending && o->bytesRead >= o->packetLen &&
+         ((o->messageHeaderIx < 2) || /* fixed header */
           (o->messageHeaderIx < 5 && /* payload len */
-           (o->recPackHeader[o->messageHeaderIx-1] & 0x80) == 0x80) )
+           (o->recPackHeader[o->messageHeaderIx-1] & 0x80) == 0x80)))
    {
       if(len == 0)
          goto L_readMore;
       newPacket = TRUE;
+      if(o->messageHeaderIx >= (int)o->recPackHeaderLen + 2)
+         return SMQTTE_OVERFLOW;
       o->recPackHeader[o->messageHeaderIx++] = *ptr++;
       len--;
+   }
+   if(newPacket && o->messageHeaderIx == 5 && (o->recPackHeader[4] & 0x80))
+   {
+      SharkMQTT_terminateCon(o);
+      return SMQTTE_PROTOCOL_ERROR;
    }
    if(newPacket)
    {
@@ -245,7 +271,7 @@ SharkMQTT_rawRead(SharkMQTT* o, U8** buf)
    {
       o->overflowLen = o->bytesRead - o->packetLen;
       o->bytesRead = o->packetLen;
-      len = (int)o->packetLen;
+      len -= o->overflowLen;
       o->overflowPtr = *buf + len;
    }
    return len;
@@ -264,6 +290,8 @@ SharkMQTT_copy2RecPackHeader(SharkMQTT* o,U8** msg,int msgLen,int bytes2copy)
    {
       if(msgLen == 0)
       {
+         if(o->bytesRead >= o->packetLen)
+            return SMQTTE_PROTOCOL_ERROR;
          if( (msgLen = SharkMQTT_rawRead(o, msg)) < 0)
             return msgLen;
          if(msgLen == 0)
@@ -284,7 +312,8 @@ static int
 SharkMQTT_sendCtrlMsgWPID(SharkMQTT* o, int msgType, U8 qos, U16 packetId)
 {
    int status;
-   U8* ptr = SharkSslCon_getEncBufPtr(o->scon);
+   U8* ptr = SharkMQTT_prepareSendBuf(o);
+   if(!ptr) return SMQTTE_SOCKET;
    *ptr++ = (U8)(msgType | SETB(1, qos));
    *ptr++ = 2; /* length */
    netConvU16(ptr, (U8*)&packetId);
@@ -300,13 +329,16 @@ static int
 SharkMQTT_sendCtrlMsg(SharkMQTT* o, U8 msgType)
 {
    int status;
-   U8* ptr = SharkSslCon_getEncBufPtr(o->scon);
+   U8* ptr = SharkMQTT_prepareSendBuf(o);
    if(ptr)
    {
       *ptr++ = msgType;
       *ptr = 0; /* length */
       if( (status=seSec_write(o->scon, &o->sock, 0, 2)) < 0 )
+      {
+         SharkMQTT_terminateCon(o);
          return status;
+      }
       return 0;
    }
    return -1;
@@ -334,19 +366,22 @@ SharkMQTT_disconnect(SharkMQTT* o)
 
 
 /* Send MQTT_MSG_PUBREC or MQTT_MSG_PUBACK */
-static void
+static int
 SharkMQTT_managePubAck(SharkMQTT* o)
 {
    if(o->recQOS == 2)
    {
       MqttInFlightMsg* iMsg = createMqttInFlightMsg(
          &o->recQueue,o->recPacketId,0);
-      if(iMsg)
-         iMsg->state = MqttState_PubRec;
-      SharkMQTT_sendCtrlMsgWPID(o, MQTT_MSG_PUBREC, FALSE, o->recPacketId);
+      if(!iMsg)
+      {
+         SharkMQTT_terminateCon(o);
+         return SMQTTE_NOMEM;
+      }
+      iMsg->state = MqttState_PubRec;
+      return SharkMQTT_sendCtrlMsgWPID(o, MQTT_MSG_PUBREC, FALSE, o->recPacketId);
    }
-   else
-      SharkMQTT_sendCtrlMsgWPID(o,MQTT_MSG_PUBACK, FALSE, o->recPacketId);
+   return SharkMQTT_sendCtrlMsgWPID(o,MQTT_MSG_PUBACK, FALSE, o->recPacketId);
 }
 
 
@@ -406,7 +441,8 @@ SharkMQTT_resendInFlightMsgs(SharkMQTT* o, DoubleList* list)
       {
          status=SharkMQTT_sendCtrlMsgWPID(
             o, iMsg->state == MqttState_PubRel ?
-            MQTT_MSG_PUBREL : MQTT_MSG_PUBREC,TRUE,o->packetId);
+            MQTT_MSG_PUBREL : MQTT_MSG_PUBREC,
+            iMsg->state == MqttState_PubRel, iMsg->packetId);
       }
       else
       {
@@ -430,15 +466,27 @@ SharkMQTT_getMessage(SharkMQTT* o, U8** msg)
    int x;
    if( ! o->scon )
       return SMQTTE_SOCKET;
+   if(o->packetFieldsPending)
+   {
+      if(o->bytesRead >= o->packetLen)
+         return SMQTTE_PROTOCOL_ERROR;
+      if((x = SharkMQTT_rawRead(o, msg)) < 0)
+         return x;
+      goto L_parsePacket;
+   }
    if(o->bytesRead < o->packetLen) /* In process of reading a large message */
    {
       if( (x=SharkMQTT_rawRead(o, msg)) == SMQTT_TIMEOUT )
          return SMQTTE_TIMEOUT;
+      if(x < 0) return x;
       if(o->bytesRead == o->packetLen)
       {
          o->messageHeaderIx = 0;  /* Prepare for next packet */
          if(o->recQOS)
-            SharkMQTT_managePubAck(o);
+         {
+            int status = SharkMQTT_managePubAck(o);
+            if(status) return status;
+         }
       }
       return x;
    }
@@ -472,6 +520,9 @@ SharkMQTT_getMessage(SharkMQTT* o, U8** msg)
       return x; /* tmo or sock err */
    }
    o->pongTmoCounter = 0;
+   o->packetHeaderLen = o->messageHeaderIx;
+   o->packetFieldsPending = 1;
+  L_parsePacket:
    if((o->recPackHeader[0] & 0xF0) == MQTT_MSG_PUBLISH)
    {
       /* Packet structure [MQTT-3.3]:
@@ -486,15 +537,26 @@ SharkMQTT_getMessage(SharkMQTT* o, U8** msg)
       */
       U16 tlen;
       int len = x;
-      int payloadIx = o->messageHeaderIx;
+      int payloadIx = o->packetHeaderLen;
+      int fixed, copied, remaining;
       x = o->recQOS = SharkMQTT_QOS(o);
-      /* Read 2:topic-len or 4:(topic-len + packetId len) if QOS > 0 */
-      if( (len=SharkMQTT_copy2RecPackHeader(o, msg, len, x ? 4 : 2)) < 0)
-         return len; /* error */
+      if(x > 2) return SMQTTE_PROTOCOL_ERROR;
+      fixed = x ? 4 : 2;
+      if(o->packetLen < (U32)fixed) return SMQTTE_PROTOCOL_ERROR;
+      copied = o->messageHeaderIx - payloadIx;
+      remaining = fixed - copied;
+      if(remaining > 0 &&
+         (len=SharkMQTT_copy2RecPackHeader(o, msg, len, remaining)) < 0)
+         return len;
       netConvU16((U8*)&tlen, o->recPackHeader+payloadIx);
-      if( (len=SharkMQTT_copy2RecPackHeader(o, msg, len, tlen)) < 0)
-         return len; /* error */
-      o->msgLen = o->packetLen - tlen - (x ? 4 : 2);
+      if(o->packetLen < (U32)fixed + tlen) return SMQTTE_PROTOCOL_ERROR;
+      copied = o->messageHeaderIx - payloadIx;
+      remaining = fixed + tlen - copied;
+      if(remaining > 0 &&
+         (len=SharkMQTT_copy2RecPackHeader(o, msg, len, remaining)) < 0)
+         return len;
+      o->packetFieldsPending = 0;
+      o->msgLen = o->packetLen - tlen - fixed;
       if(x) /* QOS > 0 */
       {
          netConvU16((U8*)&o->recPacketId, o->recPackHeader+payloadIx+2+tlen);
@@ -511,10 +573,16 @@ SharkMQTT_getMessage(SharkMQTT* o, U8** msg)
                if(x < 0)
                   return x;
             }
+            o->messageHeaderIx = 0;
+            x = SharkMQTT_sendCtrlMsgWPID(o, MQTT_MSG_PUBREC, FALSE, o->recPacketId);
+            if(x) return x;
             goto L_getNextMsg;
          }
          if(o->bytesRead == o->packetLen)
-            SharkMQTT_managePubAck(o);
+         {
+            int status = SharkMQTT_managePubAck(o);
+            if(status) return status;
+         }
       }
       /* reposition topic so macro SharkMQTT_topic() works and zero
        * terminate the string.
@@ -530,13 +598,21 @@ SharkMQTT_getMessage(SharkMQTT* o, U8** msg)
    }
    else
    {
-      x=SharkMQTT_copy2RecPackHeader(o, msg, x, o->packetLen);
+      int copied = o->messageHeaderIx - o->packetHeaderLen;
+      int remaining = (int)o->packetLen - copied;
+      if(remaining < 0) return SMQTTE_PROTOCOL_ERROR;
+      x=SharkMQTT_copy2RecPackHeader(o, msg, x, remaining);
       if(x)
          return x; /* error */
+      if(o->packetHeaderLen != 2)
+         memmove(o->recPackHeader+2, o->recPackHeader+o->packetHeaderLen,
+                 o->packetLen);
+      o->packetFieldsPending = 0;
       o->messageHeaderIx = 0;  /* Prepare for next packet */
       switch(o->recPackHeader[0] & 0xF0)
       {
          case MQTT_MSG_CONNACK:
+            if(o->packetLen != 2) return SMQTTE_PROTOCOL_ERROR;
             /* The invalid number zero is used as state info when
                called from SharkMQTT_connect (REF-INV).
             */
@@ -549,6 +625,8 @@ SharkMQTT_getMessage(SharkMQTT* o, U8** msg)
 
          case MQTT_MSG_SUBACK:
          case MQTT_MSG_UNSUBACK:
+            if(o->packetLen < ((o->recPackHeader[0] & 0xF0) == MQTT_MSG_SUBACK ? 3U : 2U))
+               return SMQTTE_PROTOCOL_ERROR;
             x=SharkMQTT_manageCtrlMsg(o);
             if( ! x )
             {
@@ -562,12 +640,14 @@ SharkMQTT_getMessage(SharkMQTT* o, U8** msg)
          case MQTT_MSG_PUBREC:
          case MQTT_MSG_PUBCOMP:
          case MQTT_MSG_PUBREL:
+            if(o->packetLen != 2) return SMQTTE_PROTOCOL_ERROR;
             x=SharkMQTT_manageCtrlMsg(o);
             if(x)
                break; /* error */
             goto L_getNextMsg;
 
          case MQTT_MSG_PINGRESP:
+            if(o->packetLen) return SMQTTE_PROTOCOL_ERROR;
             goto L_getNextMsg;
             
          default:
@@ -581,16 +661,20 @@ SharkMQTT_getMessage(SharkMQTT* o, U8** msg)
 U8*
 SharkMQTT_zeroCopyPub(SharkMQTT* o, const char* topic, U8 qos, int* maxMsgLen)
 {
-   int tlen = strlen(topic);
-   int bufSize = (int)SharkSslCon_getEncBufSize(o->scon);
-   U8* ptr = SharkSslCon_getEncBufPtr(o->scon);
-   /* 2 bytes len encoding: 127*128+127 = max 16383. */
-   if(bufSize > 16383)
-      bufSize = 16383;
-   if(qos)
-      tlen += 2; /* 5 + 2 */
-   *maxMsgLen = bufSize - 5 - tlen;
-   return ptr + 5 + tlen; /*5: 1 byte header, 2 byte encoded len, 2 byte tlen*/
+   size_t tlen;
+   int bufSize;
+   U8* ptr;
+   *maxMsgLen = 0;
+   if(!o->scon || !topic) return 0;
+   tlen = strlen(topic);
+   bufSize = (int)SharkSslCon_getEncBufSize(o->scon);
+   if(bufSize > 16386) bufSize = 16386;
+   if(tlen > 65535 || tlen + 5 + (qos ? 2 : 0) > (size_t)bufSize)
+      return 0;
+   ptr = SharkMQTT_prepareSendBuf(o);
+   if(!ptr) return 0;
+   *maxMsgLen = bufSize - 5 - (int)tlen - (qos ? 2 : 0);
+   return ptr + 5 + tlen + (qos ? 2 : 0);
 }
 
 
@@ -603,14 +687,43 @@ SharkMQTT_publish(SharkMQTT* o, const char* topic,
    U8* buf;
    int bufSize;
    int fixedSize=0;
+   size_t topicLen;
+   MqttInFlightMsg* iMsg = 0;
    U16 packetId = o->packetId;
    if( ! o->scon )
       return SMQTTE_SOCKET;
    bufSize = (int)SharkSslCon_getEncBufSize(o->scon);
    if(qos > 2)
       qos = 2;
+   if(!topic || msgLen < 0) return SMQTTE_PROTOCOL_ERROR;
+   topicLen = strlen(topic);
+   if(topicLen > 65535 || (U32)msgLen > 268435455U - 2 - topicLen - (qos ? 2 : 0))
+      return SMQTTE_OVERFLOW;
+   packetSize = 2 + (int)topicLen + msgLen + (qos ? 2 : 0);
+   if(msg)
+   {
+      int n = packetSize;
+      fixedSize = 2;
+      while(n >= 128) { n /= 128; fixedSize++; }
+   }
+   else
+   {
+      fixedSize = 3;
+      if(packetSize > 16383) return SMQTTE_OVERFLOW;
+   }
+   if(fixedSize + 2 + (int)topicLen + (qos ? 2 : 0) > bufSize ||
+      ((!msg || qos) && fixedSize + packetSize > bufSize))
+      return SMQTTE_OVERFLOW;
+   /* zeroCopyPub already prepared the buffer before the caller filled it. */
+   ptr = buf = (msg || !msgLen) ? SharkMQTT_prepareSendBuf(o) :
+                                  SharkSslCon_getEncBufPtr(o->scon);
+   if(!buf) return SMQTTE_SOCKET;
+   if(qos)
+   {
+      iMsg = createMqttInFlightMsg(&o->sendQueue, packetId, 2 + fixedSize + packetSize);
+      if(!iMsg) return SMQTTE_NOMEM;
+   }
    o->pingTickTime = baGetUnixTime();
-   ptr = buf = SharkSslCon_getEncBufPtr(o->scon);
    *ptr++ = (U8)(MQTT_MSG_PUBLISH | (qos<<1) | SETB(0, retain));
 
    /*
@@ -622,9 +735,7 @@ SharkMQTT_publish(SharkMQTT* o, const char* topic,
        2 bytes (but only if QOS 1 or 2): packet ID
        N bytes: payload
    */
-   packetSize = 2+strlen(topic)+msgLen; /* 2: topic length */
-   if(qos)
-      packetSize += 2;
+
    if(msg)
    {
       fixedSize = 1;
@@ -651,7 +762,7 @@ SharkMQTT_publish(SharkMQTT* o, const char* topic,
    ptr = setString(ptr, topic);
    if(qos)
       ptr = SharkMQTT_setAndIncPacketId(o, ptr);
-   x = bufSize - (ptr - buf); /* Remaining buffer len */
+   x = bufSize - (int)(ptr - buf); /* Remaining buffer len */
    if(x >= msgLen)
    {
       
@@ -660,17 +771,11 @@ SharkMQTT_publish(SharkMQTT* o, const char* topic,
       /* else via SharkMQTT_zeroCopyPub */
       if(qos)
       {
-         MqttInFlightMsg* iMsg = createMqttInFlightMsg(
-            &o->sendQueue, packetId, 2 + fixedSize + packetSize);
-         if(iMsg)
-         {
-            iMsg->state = MqttState_Pub;
-            ptr = (U8*)(iMsg+1);
-            *((U16*)ptr) = (U16)(fixedSize + packetSize); /* Easy size access */
-            memcpy(ptr+2, buf, fixedSize + packetSize);
-            ptr[2] |= SETB(3, 1); /* Set dup flag */
-         }
-         /* else. QOS > 0 will be downgraded to QOS 0 */
+         iMsg->state = MqttState_Pub;
+         ptr = (U8*)(iMsg+1);
+         *((U16*)ptr) = (U16)(fixedSize + packetSize); /* Easy size access */
+         memcpy(ptr+2, buf, fixedSize + packetSize);
+         ptr[2] |= SETB(3, 1); /* Set dup flag */
       }
       x = seSec_write(o->scon, &o->sock, 0, fixedSize + packetSize);
    }
@@ -689,10 +794,9 @@ SharkMQTT_publish(SharkMQTT* o, const char* topic,
       while(x > 0 && msgLen > 0)
       {
          int chunk = bufSize > msgLen ? msgLen : bufSize;
-         memcpy(buf, msg, chunk);
+         x = seSec_write(o->scon, &o->sock, (U8*)msg, chunk);
          msgLen -= chunk;
          msg = ((U8*)msg) + chunk;
-         x = seSec_write(o->scon, &o->sock, 0, chunk);
       }
    }
    if(x < 0)
@@ -711,7 +815,13 @@ SharkMQTT_subOrUnsub(
    MqttInFlightMsg* iMsg; 
    U8* buf;
    U8* ptr;
-   int x = 2 + 2 + strlen(topic); /* packetId + (thead + topic) */
+   size_t topicLen;
+   int x;
+   U16 sentId;
+   if(!topic) return SMQTTE_PROTOCOL_ERROR;
+   topicLen = strlen(topic);
+   if(topicLen > 16379) return SMQTTE_OVERFLOW;
+   x = 4 + (int)topicLen; /* packet ID and topic length */
    if(MQTT_MSG_SUBSCRIBE == msgType)
    {
       x++;
@@ -720,31 +830,31 @@ SharkMQTT_subOrUnsub(
    }
    if( ! o->scon )
       return SMQTTE_SOCKET;
-   if(x > 16383 || x > SharkSslCon_getEncBufSize(o->scon))
+   if(x > 16383 || x + 3 > SharkSslCon_getEncBufSize(o->scon))
       return SMQTTE_OVERFLOW;
-   ptr = buf = SharkSslCon_getEncBufPtr(o->scon);
+   ptr = buf = SharkMQTT_prepareSendBuf(o);
+   if(!buf) return SMQTTE_SOCKET;
+   sentId = o->packetId;
+   iMsg = createMqttInFlightMsg(&o->sendQueue, sentId, 2 + x + 3);
+   if(!iMsg) return SMQTTE_NOMEM;
    *ptr++ = (U8)(msgType | SETB(1, 1));
    *ptr++ = (x % 0x80) | 0x80;
    *ptr++ = (U8)(x / 0x80);
    if(packetId)
-      *packetId = o->packetId;
+      *packetId = sentId;
    ptr = SharkMQTT_setAndIncPacketId(o, ptr);
    ptr = setString(ptr, topic);
    if(MQTT_MSG_SUBSCRIBE == msgType)
       *ptr = qos;
-   if(qos)
-   {
-      iMsg = createMqttInFlightMsg(&o->sendQueue, o->packetId, 2 +  x + 3);
-      if(iMsg)
-      {
-         iMsg->state = MqttState_SubOrUnsub;
-         ptr = (U8*)(iMsg+1);
-         *((U16*)ptr) = (U16)(x+3); /* Easy size access */
-         memcpy(ptr+2, buf, x+3);
-      }
-   }
+   iMsg->state = MqttState_SubOrUnsub;
+   ptr = (U8*)(iMsg+1);
+   *((U16*)ptr) = (U16)(x+3); /* Easy size access */
+   memcpy(ptr+2, buf, x+3);
    if( (x=seSec_write(o->scon, &o->sock, 0, x+3)) < 0 )
+   {
+      SharkMQTT_terminateCon(o);
       return x;
+   }
    return 0;
 }
 
@@ -777,11 +887,31 @@ SharkMQTT_connect(SharkMQTT* o, SharkSslCon* scon,
    int status,x;
    U8* ptr;
    U8* buf;
-   U8* end;
+   size_t total, n;
    U16 x16, packetId;
    baAssert(sizeof(protoNameAndVer) == 7);
    if(o->scon)
       return SMQTTE_ALREADYCON;
+   if(!scon || !clientId || (wm && (!wm->topic || (wm->msgLen && !wm->message))))
+      return SMQTTE_PROTOCOL_ERROR;
+   total = 3 + 10 + 2;
+   n = strlen(clientId);
+   if(n > 65535) return SMQTTE_OVERFLOW;
+   total += n;
+   if(wm)
+   {
+      n = strlen(wm->topic);
+      if(n > 65535) return SMQTTE_OVERFLOW;
+      total += 4 + n + wm->msgLen;
+   }
+   if(cred && cred->username)
+   {
+      n = strlen(cred->username);
+      if(n > 65535) return SMQTTE_OVERFLOW;
+      total += 2 + n;
+      if(cred->password) total += 2 + cred->pwdlen;
+   }
+   if(total - 3 > 16383) return SMQTTE_OVERFLOW;
    if( (status=se_connect(&o->sock, address, port)) != 0)
       return status;
    o->scon = scon;
@@ -803,8 +933,13 @@ SharkMQTT_connect(SharkMQTT* o, SharkSslCon* scon,
       o->packetLen = (U32)status;
       return SMQTTE_SERVERNOTTRUSTED;
    }
-   ptr = buf = SharkSslCon_getEncBufPtr(scon);
-   end = buf + SharkSslCon_getEncBufSize(o->scon) - 50; /* some slack */
+   /* SharkSSL may allocate the encryption buffer during the handshake. */
+   if(total > SharkSslCon_getEncBufSize(scon) ||
+      !(ptr = buf = SharkSslCon_getEncBufPtr(scon)))
+   {
+      SharkMQTT_terminateCon(o);
+      return SMQTTE_OVERFLOW;
+   }
    *ptr++ = MQTT_MSG_CONNECT;
    ptr+=2; /* Size field */
    /* end of fixed size */
@@ -835,8 +970,6 @@ SharkMQTT_connect(SharkMQTT* o, SharkSslCon* scon,
    ptr = setString(ptr, clientId); 
    if(wm)
    {
-      if( (ptr + strlen(wm->topic) + wm->msgLen) > end )
-         return SMQTTE_OVERFLOW;
       ptr = setString(ptr, wm->topic);
       ptr = setBytes(ptr, wm->message, wm->msgLen);
    }
@@ -844,14 +977,10 @@ SharkMQTT_connect(SharkMQTT* o, SharkSslCon* scon,
    {
       if(cred->username)
       {
-         if( (ptr + strlen(cred->username)) > end )
-            return SMQTTE_OVERFLOW;
          ptr = setString(ptr, cred->username);
       }
       if(cred->password)
       {
-         if( (ptr + cred->pwdlen) > end )
-            return SMQTTE_OVERFLOW;
          ptr = setBytes(ptr, cred->password,cred->pwdlen);
       }
    }
@@ -861,7 +990,10 @@ SharkMQTT_connect(SharkMQTT* o, SharkSslCon* scon,
    buf[1] = (x16 % 0x80) | 0x80;
    buf[2] = (U8)(x16 / 0x80);
    if( (x=seSec_write(scon, &o->sock, 0, x16+3)) < 0 )
+   {
+      SharkMQTT_terminateCon(o);
       return x;
+   }
    packetId = o->packetId;
    /* Set to invalid number. Used as state info in SharkMQTT_getMessage */
    o->packetId = 0; /* (REF-INV) */
@@ -897,10 +1029,11 @@ void
 SharkMQTT_constructor(SharkMQTT* o, U8* buf, U16 bufLen)
 {
    memset(o, 0, sizeof(SharkMQTT));
+   SOCKET_constructor(&o->sock, 0);
    DoubleList_constructor(&o->recQueue);
    DoubleList_constructor(&o->sendQueue);
-   o->recPackHeader = buf;
-   o->recPackHeaderLen = bufLen - 2; /* Adjust for fixed size header */
+   o->recPackHeader = bufLen >= 2 ? buf : 0;
+   o->recPackHeaderLen = bufLen >= 2 ? bufLen - 2 : 0; /* Adjust for fixed size header */
    o->timeout = 60 * 1000;
    o->pingTmo = 20 * 60;
    o->packetId = 1;
@@ -914,4 +1047,7 @@ SharkMQTT_destructor(SharkMQTT* o)
    terminateList(&o->recQueue);
    terminateList(&o->sendQueue);
    memset(o, 0, sizeof(SharkMQTT));
+   SOCKET_constructor(&o->sock, 0);
+   DoubleList_constructor(&o->recQueue);
+   DoubleList_constructor(&o->sendQueue);
 }

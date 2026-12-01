@@ -6,38 +6,41 @@
  * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
  *                                                       /____/
  *
- *                  Barracuda Embedded Web-Server
+ *                 Barracuda Embedded Web-Server
  ****************************************************************************
- *            PROGRAM MODULE
+ *   PROGRAM MODULE
  *
- *   $Id: BufPrint.c 5971 2026-09-11 10:01:39Z wini $
+ *   $Id: BufPrint.c 7038 2026-11-30 20:47:21Z wini $
  *
- *   COPYRIGHT:  Real Time Logic, 2002 - 2026
+ *   COPYRIGHT:  Real Time Logic LLC, 2002 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
- *                                                                        
+ *
  *   This Copyright notice may not be removed or modified without prior
  *   written consent of Real Time Logic LLC.
- *                                                                         
+ *
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 #ifndef BA_LIB
 #define BA_LIB 1
 #endif
 
 #include <BufPrint.h>
+#ifdef _SharkSsl_TargConfig_h
+/* The standalone SMTP build shares this source without BAS configuration. */
+#include <SharkSSL_cfg.h>
+#endif
 
 #include <limits.h> /* SHRT_MAX */
 
@@ -120,7 +123,7 @@ basprintf(char* buf, const char* fmt, ...)
 
 
 
-#ifdef B_BIG_ENDIAN
+#if BA_BYTE_ORDER == BA_BYTE_ORDER_BIG_ENDIAN
 #define isNanOrInf(puVal) \
 ( \
   sizeof((*puVal).dVal) == sizeof((*puVal).aul) \
@@ -139,7 +142,7 @@ basprintf(char* buf, const char* fmt, ...)
       : 0 \
   : 0 \
 )
-#elif defined(B_LITTLE_ENDIAN)
+#elif (BA_BYTE_ORDER == BA_BYTE_ORDER_LITTLE_ENDIAN)
 #define isNanOrInf(puVal) \
 ( \
   sizeof((*puVal).dVal) == sizeof((*puVal).aul) \
@@ -159,18 +162,16 @@ basprintf(char* buf, const char* fmt, ...)
   : 0 \
 )
 #else
-#error ENDIAN_NEEDED_Define_one_of_B_BIG_ENDIAN_or_B_LITTLE_ENDIAN
+#error Set BA_BYTE_ORDER to BA_BYTE_ORDER_LITTLE_ENDIAN or BA_BYTE_ORDER_BIG_ENDIAN
 #endif
 
 
 
-#ifndef NO_DOUBLE
 union UIEEE_754
 {
    unsigned int aul[2];
    double        dVal;
 };
-#endif
 
 BA_API int
 BufPrint_putc(BufPrint* o, int c)
@@ -750,10 +751,6 @@ BufPrint_vprintf(BufPrint* o, const char* fmt, va_list argList)
             case 'f':
             case 'e': case 'E':
             case 'g': case 'G':
-#ifdef NO_DOUBLE
-               ptr = "(no float support)";
-               goto L_s;
-#else
                {
                   double value = (flags & FLAG_LONGDOUBLE)
                      ? (double)va_arg(argList, long double)
@@ -1030,7 +1027,6 @@ BufPrint_vprintf(BufPrint* o, const char* fmt, va_list argList)
                   ++fmt;
                   continue;
                }
-#endif
             case 'c':
                buf[0] = (unsigned char)va_arg(argList, int);
                ptr = buf;

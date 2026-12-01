@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkAESCrypt.c 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: SharkAESCrypt.c 7050 2026-12-01 19:13:16Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2018 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,15 +29,22 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://realtimelogic.com
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
- * Decrypt files encrypted with https://www.aescrypt.com/
- * See end of file for example program.
  */
 
+/*
+ * Decrypt AES Crypt file formats 0, 1 and 2 using application-supplied I/O
+ * callbacks.
+ * Learn password processing, AES-CBC blocks, file-format authentication and
+ * streaming output. The TEST section supplies a host driver. Do not accept
+ * written output until the decryptor reports success.
+ * Supported inputs and driver setup: examples/doc/aes-crypt.md.
+ */
+
+
 #include <SharkSslCrypto.h>
+#include <string.h>
 
 #ifdef _WIN32
 typedef wchar_t sharkWchar_t;
@@ -83,9 +90,10 @@ typedef struct SharkAESCrypt
 
 
 /*
- *  decrypt_stream
- *
- *  This function is called to decrypt the open data steam "infp".
+ * Decrypt AES Crypt formats 0, 1 and 2 through the configured read/write
+ * callbacks. passlen counts wide password elements. Return zero only after
+ * integrity verification, otherwise a negative error. Output may already have
+ * been written on failure and must then be discarded.
  */
 int SharkAESCrypt_decryptW(
    SharkAESCrypt* o, const sharkWchar_t* passwd, int passlen)
@@ -154,7 +162,8 @@ int SharkAESCrypt_decryptW(
       return SHARKAESCRYPT_EFILE_TOO_SHORT;
    }
 
-   // Hash the IV and password 8192 times
+   // AES Crypt formats 0-2 define this 8192-round derivation. Keeping it
+   // exact is required for file compatibility, not a password-KDF guideline.
    memset(digest, 0, 32);
    memcpy(digest, IV, 16);
    for(i=0; i<8192; i++)
@@ -168,7 +177,7 @@ int SharkAESCrypt_decryptW(
       SharkSslSha256Ctx_finish(&shaCtx, digest);
    }
 
-   // Set the AES encryption key
+   // Set the key for AES block decryption
    SharkSslAesCtx_constructor(
       &aesCtx, SharkSslAesCtx_Decrypt, digest, sizeof(digest));
 
@@ -198,6 +207,9 @@ int SharkAESCrypt_decryptW(
             return SHARKAESCRYPT_EFILE_TOO_SHORT;
          }
 
+         /* Save the ciphertext before in-place decryption: CBC needs the
+          * previous ciphertext block as the IV for the following block.
+          */
          memcpy(buffer2, buffer, 16);
 
          SharkSslSha256Ctx_append(&shaCtx, buffer, 16);
@@ -231,12 +243,11 @@ int SharkAESCrypt_decryptW(
          return SHARKAESCRYPT_EPASSWORD;
       }
 
-      // Re-load the IV and encryption key with the IV and
-      // key to now encrypt the datafile.  Also, reset the HMAC
-      // computation.
+      // The authenticated key block supplies the file-data key and IV.
+      // Switch to those for decryption and start a new data HMAC.
       memcpy(IV, iv_key, 16);
 
-      // Set the AES encryption key
+      // Set the key for AES block decryption
       SharkSslAesCtx_constructor(
          &aesCtx, SharkSslAesCtx_Decrypt, iv_key+16, sizeof(digest));
 
@@ -252,7 +263,7 @@ int SharkAESCrypt_decryptW(
          opad[i] ^= iv_key[i+16];
       }
 
-      // Wipe the IV and encryption mey from memory
+      // Clear the temporary IV and key copy
       memset(iv_key, 0, 48);
 
       SharkSslSha256Ctx_constructor(&shaCtx);
@@ -261,8 +272,9 @@ int SharkAESCrypt_decryptW(
     
    // Decrypt the balance of the file
 
-   // Attempt to initialize the ring buffer with contents from the file.
-   // Attempt to read 48 octets of the file into the ring buffer.
+   // Keep trailing bytes in a lookahead buffer so the final-block length
+   // and authentication tag are not decrypted or emitted as file data.
+   // Output remains provisional until the final HMAC check succeeds.
    if ((bytesRead = o->read(o->oRead, buffer, 48, &reachedEOF)) < 48)
    {
       if (!reachedEOF)
@@ -435,6 +447,12 @@ int SharkAESCrypt_decryptW(
 }
 
 
+/*
+ * Convert the supported one- and two-byte password input to the caller's
+ * wide-character workspace, then invoke the format decryptor. This helper is
+ * not a general Unicode decoder. wbufLen counts wide elements; propagate the
+ * decryption result.
+ */
 int SharkAESCrypt_decrypt(SharkAESCrypt* o, const char* passwd, int passwdLen,
                           sharkWchar_t* wbuf, int wbufLen)
 {
@@ -475,6 +493,11 @@ int SharkAESCrypt_decrypt(SharkAESCrypt* o, const char* passwd, int passwdLen,
 ************************************************************************/
 #ifdef TEST
 
+/*
+ * Adapt a FILE stream to the decryptor's input callback, returning the byte
+ * count and reporting EOF separately. The caller owns the FILE handle and
+ * closes it after decryption.
+ */
 static int SharkAESCrypt_read(void* fp, void* buf, int size, int* eof)
 {
    int len = (int)fread(buf, 1, size, fp);
@@ -482,19 +505,41 @@ static int SharkAESCrypt_read(void* fp, void* buf, int size, int* eof)
    return len;
 }
 
+/*
+ * Write a decrypted chunk to the caller-owned FILE stream and return the byte
+ * count. A short write lets the decryptor detect an output error. These bytes
+ * are provisional until the final integrity check succeeds.
+ */
 static int SharkAESCrypt_write(void* o, void* buf, int size)
 {
    return fwrite(buf, 1, size, o);
 }
 
+/*
+ * Open the configured input/output files, connect the callbacks and run
+ * decryption. Check both the decrypt result and output close/flush result.
+ * This driver is enabled by TEST; discard out.txt if any step fails.
+ */
 int main()
 {
    SharkAESCrypt crypt;
    sharkWchar_t wbuf[100];
    int ecode;
    FILE* ifp = fopen("Readme.txt.aes","rb");
-   FILE* ofp=fopen("out.txt","wb");
+   FILE* ofp;
    char* passwd="apples";
+   if(!ifp)
+   {
+      perror("Readme.txt.aes");
+      return 1;
+   }
+   ofp=fopen("out.txt","wb");
+   if(!ofp)
+   {
+      perror("out.txt");
+      fclose(ifp);
+      return 1;
+   }
    SharkAESCrypt_constructor(&crypt,
                              SharkAESCrypt_read, ifp,
                              SharkAESCrypt_write, ofp);
@@ -502,13 +547,14 @@ int main()
       &crypt, passwd, strlen(passwd), wbuf, 100);
    if(ecode)
       printf("FAILED: %d\n",ecode);
-   else if(fflush(ofp))
+   if(fclose(ofp))
    {
       fprintf(stderr, "Error: Could not flush output file buffer\n");
-      return -1;
+      ecode = -1;
    }
    fclose(ifp);
-   fclose(ofp);
+   if(ecode)
+      return 1;
 
    printf("SUCCESS!\n");
    return 0;

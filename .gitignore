@@ -1,0 +1,59 @@
+# Compiled output and compiler caches. build/ also contains maintained inputs,
+# including SharkSSLOpenSSLConfig.h and SharkSSLDispatcherConfig.h.
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.ipdb
+*.iobj
+*.d
+*.tlog
+*.res
+obj/
+bin/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+cmake-build-*/
+
+# Local IDE settings and Python environments.
+.vs/
+*.vcxproj.user
+*.suo
+*.sdf
+*.opensdf
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Private development material and temporary files.
+/tests/
+/diagnostics/
+/private/
+/tmp/
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej
+*~
+
+# Local credentials and private key containers.
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+NewEncryptionKey.h

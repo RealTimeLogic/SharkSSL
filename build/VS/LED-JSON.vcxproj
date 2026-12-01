@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{1A82C15C-1699-52B2-9EF0-C2D3337F0BB6}</ProjectGuid>
+  </PropertyGroup>
+  <Import Project="SharkSSL.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(JsonRoot)\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BA_API=;NO_JVAL_DEPENDENCY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\examples\LED-JSON.c">
+      <AdditionalIncludeDirectories>..\..\inc\arch\Windows;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <ClCompile Include="$(JsonRoot)\src\BaAtoi.c" />
+    <ClCompile Include="$(JsonRoot)\src\BufPrint.c" />
+    <ClCompile Include="$(JsonRoot)\src\JDecoder.c" />
+    <ClCompile Include="$(JsonRoot)\src\JEncoder.c" />
+    <ClCompile Include="$(JsonRoot)\src\JParser.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="SharkSSL.vcxproj">
+      <Project>{ED15C0E2-0B3A-59C2-88C3-2F23B10F53D9}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Target Name="CheckJsonCheckout" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(JsonRoot)\inc\JParser.h')" Text="LED-JSON requires the RealTimeLogic/JSON checkout beside SharkSSL or a JsonRoot property pointing to it." />
+  </Target>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

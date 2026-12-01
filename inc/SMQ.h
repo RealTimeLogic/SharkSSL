@@ -1,39 +1,41 @@
 /*
- *     ____             _________                __                _     
+ *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
- *  / _, _/  __/ /_/ / / / / / / / / / / /  __/ /___/ /_/ / /_/ / / /__  
- * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/  
- *                                                       /____/          
+ *  / _, _/  __/ /_/ / / / / / / / / / / /  __/ /___/ /_/ / /_/ / / /__
+ * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
+ *                                                       /____/
  *
+ *                 SharkSSL Embedded SSL/TLS Stack
  ****************************************************************************
- *            HEADER
+ *   PROGRAM MODULE
  *
- *   This file is part of SharkMQ:
- *            https://realtimelogic.com/products/sharkssl/SharkMQ/
- *
- *   $Id: SMQ.h 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: SMQ.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2014 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
- *                                                                        
+ *
  *   This Copyright notice may not be removed or modified without prior
  *   written consent of Real Time Logic LLC.
- *                                                                         
+ *
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
+ */
+
+/*
+ *   This file is part of SharkMQ:
+ *   https://realtimelogic.com/products/sharkssl/SharkMQ/
  */
 
 #ifndef __SharkMQ_h
@@ -66,7 +68,8 @@
 @{
 */
 
-/** The buffer provided in SharkMQ_constructor is not sufficiently large.
+/** The receive buffer, TLS send buffer, or 16-bit SMQ frame capacity is
+    insufficient for the requested operation.
  */
 #define SMQE_BUF_OVERFLOW    -10000
 
@@ -78,7 +81,7 @@
  */
 #define SMQE_INVALID_URL     -10002 
 
-/** TCP connection error
+/** Invalid SMQ protocol data or invalid argument lengths/pointer pairs.
  */
 #define SMQE_PROTOCOL_ERROR  -10003 
 
@@ -90,6 +93,10 @@
 /** No PONG response to PING: timeout
  */
 #define SMQE_PONGTIMEOUT     -10005
+
+/** The TLS server certificate or reference name was not fully authenticated.
+ */
+#define SMQE_TLS_AUTH_FAILED -10006
 
 /** @} */ /* end SharkMQErrorCodes */
 
@@ -141,7 +148,8 @@
  */
 #define SMQ_SUBCHANGE        -20003
 
- /** The SharkMQ_getMessage call timed out.
+ /** A receive operation timed out. For SharkMQ_connect, this means CONNACK
+     is still pending; call connect again to continue waiting without resending.
   */
 #define SMQ_TIMEOUT         -20004
 
@@ -182,7 +190,7 @@ typedef struct SharkMQ
    /** Read frame data using SharkMQ_getMessage until: frameLen-bytesRead = 0 */
    U16 bytesRead;
 #ifdef ENABLE_PROXY
-   Proxy* proxy;
+   Proxy* proxy; /**< Optional borrowed settings; assign after construction and before init. NULL connects directly. Requires matching proxy flags in the library and caller. */
 #endif
 
 #ifdef __cplusplus
@@ -273,9 +281,7 @@ typedef struct SharkMQ
 /** Request the broker to provide change notification events when the
     number of subscribers to a specific topic changes. Ephemeral topic
     IDs can also be observed.
-    See the
-    [broker's SMQ:observe documentation](https://realtimelogic.com/ba/doc/en/lua/SMQ.html#observe)
-    for details on using 'observe'
+    Receive notifications through SharkMQ_getMessage as SMQ_SUBCHANGE.
     \see SharkMQ_observe
 */
    int observe(U32 tid);
@@ -332,13 +338,13 @@ void SharkMQ_constructor(SharkMQ* o, U8* buf, U16 bufLen);
 #define SharkMQ_setCtx(o, ctx) SOCKET_constructor(&(o)->sock, ctx)
 
 
-/** Zero copy API: Get start of send buffer.
-    Returns SharkSslCon_getEncBufPtr() + 15.
-    Use with #SharkMQ_publish and set "data argument"=NULL.
-    \param o the #SharkMQ instance.
-    \returns pointer to start of SMQ buffer area
+/** Reserve the payload buffer for a zero-copy publish. This may send a
+    TLS KeyUpdate before returning the buffer. Fill the payload and call
+    #SharkMQ_publish with a NULL data argument before other connection I/O.
+    \param o the connected #SharkMQ instance.
+    \returns the payload pointer or NULL if the buffer cannot be prepared.
  */
-#define SharkMQ_getSendBufPtr(o) (SharkSslCon_getEncBufPtr((o)->scon) + 15)
+U8* SharkMQ_getSendBufPtr(SharkMQ* o);
 
 /** Zero copy API: Get max buffer length.
     Returns SharkSslCon_getEncBufSize - 15.
@@ -354,7 +360,7 @@ void SharkMQ_constructor(SharkMQ* o, U8* buf, U16 bufLen);
     SharkMQ_connect.
     \param o the SharkMQ instance.
     \param scon SharkSslCon instance created by calling #SharkSsl_createCon.
-    \param url is a URL that starts with http:// and this URL
+    \param url is a URL using the HTTPS scheme and this URL
     must be to a server resource that initiates an SMQ connection.
     \param rnd (out param) a random number created by the server. This
     number can be used for securing hash based password encryption.
@@ -365,9 +371,11 @@ void SharkMQ_constructor(SharkMQ* o, U8* buf, U16 bufLen);
    - A negative return value is one of:  an error code from #se_connect, or
     a [SMQ error code](\ref SharkMQErrorCodes).
 
-    A return value greater than zero means that a connection is
-    established, but the connection is not trusted unless the return
-    value is #SharkSslConTrust_CertCn.
+    A return value greater than zero means that the TLS server certificate
+    and reference name are trusted according to the SharkSSL configuration.
+    Configure the SharkSsl object with a trusted CA list before calling this
+    function. Enable SHARKSSL_CHECK_DATE with a trusted clock to validate
+    certificate dates.
 
     On success, SharkMQ::buf is set to the IP address of the client as
     seen by the broker.
@@ -382,17 +390,23 @@ int SharkMQ_init(SharkMQ* o, SharkSslCon* scon, const char* url, U32* rnd);
     unique across all clients connecting to the same broker
     instance. The uid is preferably a stringified version of the
     client's Ethernet MAC address.
-    \param uidLen the uid length.
-    \param credentials provide credentials if required by the broker instance.
+    \param uidLen the uid length, from 1 to 255 bytes.
+    \param credentials provide credentials if required by the broker instance;
+    required when credLen is nonzero.
     \param credLen credentials length.
     \param info a string that provides information to optional server
     code interacting with the broker. This string is also passed into
     the optional broker's authentication callback function.
-    \param infoLen length of info.
-    \param maxTlsFrameSize - Request server limits TLS frame size to
+    \param infoLen nonnegative length of info; use zero when info is NULL.
+    The complete CONNECT frame (8+uidLen+credLen+infoLen bytes) must fit
+    the TLS send buffer.
+    \param maxTlsFrameSize Request server limits TLS frame size to
      this size. SMQ messages sent by server larger than this size is
      split up into smaller chunks.  The value zero means don't care.
-    \returns 0 on success, error code from TCP/IP stack,
+    \returns 0 only after acceptance. Returns SMQ_TIMEOUT while awaiting
+    CONNACK; call again to continue waiting without resending CONNECT, using
+    a bounded retry policy. Otherwise
+    returns an error code from the TCP/IP stack,
     [SimpleMQ error code](\ref SharkMQErrorCodes), or one of the
     following error codes from the broker:
 
@@ -405,7 +419,8 @@ int SharkMQ_init(SharkMQ* o, SharkSslCon* scon, const char* url, U32* rnd);
 
     The broker may optionally send a human readable string in addition
     to the above broker produced error codes. This string is avaiable
-    via SharkMQ::buf.
+    via SharkMQ::buf. Handle SMQ_TIMEOUT explicitly. An incomplete transport write returns a
+    negative error and closes the connection; do not retry plaintext on it.
  */
 int SharkMQ_connect(SharkMQ* o, const char* uid, int uidLen,
                     const char* credentials, U8 credLen,
@@ -434,19 +449,19 @@ void SharkMQ_destructor(SharkMQ* o);
     The response to SharkMQ_create is asynchronous and returned as status
     #SMQ_CREATEACK via #SharkMQ_getMessage.
 
-    \param o the SharkMQ instance.
-    \param topic the topic name where you plan on publishing messages.
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param topic const char *; required nonempty NUL-terminated name, borrowed for this call. Its bytes plus the 3-byte header must fit the TLS send buffer.
  */
 int SharkMQ_create(SharkMQ* o, const char* topic);
 
 
 /** Create a sub-topic and fetch the subtopic ID.
 
-    The response to SharkMQ_subscribe is asynchronous and returned as status
+    The response to SharkMQ_createsub is asynchronous and returned as status
     #SMQ_CREATESUBACK via #SharkMQ_getMessage.
 
-    \param o the SharkMQ instance.
-    \param subtopic the sub-topic name you want registered.
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param subtopic const char *; required nonempty NUL-terminated name, borrowed for this call. Its bytes plus the 3-byte header must fit the TLS send buffer.
  */
 int SharkMQ_createsub(SharkMQ* o, const char* subtopic);
 
@@ -456,15 +471,15 @@ int SharkMQ_createsub(SharkMQ* o, const char* subtopic);
     The response to SharkMQ_subscribe is asynchronous and returned as status
     #SMQ_SUBACK via #SharkMQ_getMessage.
 
-    \param o the SharkMQ instance.
-    \param topic the topic name to subscribe to.
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param topic const char *; required nonempty NUL-terminated name, borrowed for this call. Its bytes plus the 3-byte header must fit the TLS send buffer.
  */
 int SharkMQ_subscribe(SharkMQ* o, const char* topic);
 
 
 /** Requests the broker to unsubscribe the client from a topic.
-    \param o the SharkMQ instance.
-    \param tid the topic name's Topic ID.
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param tid U32; broker topic ID to unsubscribe.
  */
 int SharkMQ_unsubscribe(SharkMQ* o, U32 tid);
 
@@ -472,12 +487,11 @@ int SharkMQ_unsubscribe(SharkMQ* o, U32 tid);
 /** Publish messages to a topic and optionally to a sub-topic. Topic
     name must have previosly been been resolved by #SharkMQ_create and
     sub-topic should preferably have been created by #SharkMQ_createsub.
-    \param o the SharkMQ instance.
-    \param data message payload.
-    \param len payload length.
-    \param tid the topic ID (created with SharkMQ_create).
-    \param subtid optional sub-topic ID preferably created with
-    SharkMQ_createsub.
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param data const void *; payload borrowed for the call, or NULL for a prepared zero-copy send buffer.
+    \param len int; payload length from 0 to 65520 bytes. A NULL data pointer requires len to fit SharkMQ_getSendBufSize.
+    \param tid U32; destination topic ID obtained from the broker.
+    \param subtid U32; subtopic ID, or zero when unused.
  */
 int SharkMQ_publish(SharkMQ* o, const void* data, int len, U32 tid, U32 subtid);
 
@@ -490,8 +504,11 @@ int SharkMQ_publish(SharkMQ* o, const void* data, int len, U32 tid, U32 subtid);
     broker when you flush the remaining bytes in the buffer by calling
     #SharkMQ_pubflush.
 
-    \param o the SharkMQ instance.
-    \param str a string.
+    Finish this message before calling another send operation such as
+    SharkMQ_publish, SharkMQ_create, or SharkMQ_subscribe.
+
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param str const char *; required NUL-terminated fragment, borrowed for the call. The terminator is not sent.
  */
 int SharkMQ_wrtstr(SharkMQ* o, const char* str);
 
@@ -504,9 +521,9 @@ int SharkMQ_wrtstr(SharkMQ* o, const char* str);
     #SharkMQ_pubflush.
 
 
-    \param o the SharkMQ instance.
-    \param data message payload.
-    \param len payload length.
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param data const void *; fragment bytes borrowed for this call; required when len is nonzero.
+    \param len int; nonnegative fragment length in bytes.
  */
 int SharkMQ_write(SharkMQ* o,  const void* data, int len);
 
@@ -514,10 +531,9 @@ int SharkMQ_write(SharkMQ* o,  const void* data, int len);
     stored fragments as one message. This message is then published to
     topic 'tid', and sub-topic 'subtid'.
 
-    \param o the SharkMQ instance.
-    \param tid the topic ID (created with SharkMQ_create).
-    \param subtid optional sub-topic ID preferably created with
-    SharkMQ_createsub.
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param tid U32; destination topic ID obtained from the broker.
+    \param subtid U32; subtopic ID, or zero when unused.
 
     Example:
     \code
@@ -542,19 +558,18 @@ int SharkMQ_pubflush(SharkMQ* o, U32 tid, U32 subtid);
     Change notification events are received as #SMQ_SUBCHANGE via
     #SharkMQ_getMessage.
 
-    See the
-    [broker's SMQ:observe documentation](https://realtimelogic.com/ba/doc/en/lua/SMQ.html#observe)
-    for details on using 'observe'
+    Read the subscriber count from the SMQ_SUBCHANGE result as described
+    by SharkMQ_getMessage. Observing a topic does not subscribe to its data.
 
-    \param o the SharkMQ instance.
-    \param tid the Topic ID you which to observe.
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param tid U32; broker topic ID to observe.
  */
 int SharkMQ_observe(SharkMQ* o, U32 tid);
 
 
 /** Stop receiving change notifications for a topic ID or ephemeral topic ID.
-    \param o the SharkMQ instance.
-    \param tid the Topic ID you no longer want to observe.
+    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
+    \param tid U32; broker topic ID to unobserve.
  */
 int SharkMQ_unobserve(SharkMQ* o, U32 tid);
 
@@ -566,7 +581,9 @@ int SharkMQ_unobserve(SharkMQ* o, U32 tid);
     \li a negative value signals an
     [error code](\ref SharkMQErrorCodes) or an
     [asynchronous response code](\ref SharkMQRespCodes).
-    \li zero signals timeout.
+    \li zero signals a timeout while continuing a control frame or payload,
+    or an empty PUBLISH payload. SMQ_TIMEOUT signals a timeout while waiting
+    for a frame header. Check frameLen and bytesRead for message completion.
     \li a value greater than zero signals the reception of a full
     message or a message fragment. See receiving large frames for details.
 

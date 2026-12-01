@@ -8,18 +8,18 @@
  *
  *                 SharkSSL Embedded SSL/TLS Stack
  ****************************************************************************
- *			      HEADER
+ *   PROGRAM MODULE
  *
- *   $Id: ZipFileSystem.h 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: ZipFileSystem.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,11 +29,8 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://realtimelogic.com
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
- *  
  */
 
 #ifndef _ZipFileSystem_h
@@ -47,25 +44,20 @@
 /** @defgroup ZipFileSystem Minnow Server ZIP File System Plugin
     @ingroup MSLib
 
-    \brief The ZipFileSystem is an optional plugin that requires the
-    <a target="_blank"
-    href="http://realtimelogic.com/products/barracuda-web-server/">
-    Barracuda Web Server</a> ZipFileIterator plugin.
+    \brief Optional Minnow Server adapter for an external ZIP reader.
 
     The optional ZipFileSystem plugin for the Minnow Server lets you
     store the web presentation logic compressed in the
-    device. Compressed web applications are typically only one-third
-    of the original size. The compressed web pages are not
+    device. The compressed web pages are not
     uncompressed on the device. The web pages are extracted from
     within the ZIP file and sent "as is" to the browser. All modern
     browsers uncompress "compressed" data received from the servers.
 
-    The optional ZipFileSystem plugin is available at an additional
-    cost.
-
-    The ZipFileSystem is a small plugin that includes the classes
-    ZipContainer, CentralDirIterator, and ZipFileInfo. The
-    complete ZipFileSystem does not come delivered with SharkSSL. 
+    This checkout supplies ZipFileSystem.c and ZipFileSystem.h. Building
+    the adapter also requires the separately supplied ZipFileIterator.h
+    and its implementation, including ZipReader, ZipContainer,
+    CentralDirIterator, and ZipFileInfo. Those external APIs and their
+    build instructions belong to the ZIP reader package's documentation.
 @{
 */
 
@@ -82,17 +74,15 @@ extern "C" {
 #endif
 
 /**
-Initializes the ZIP File System and returns a WsFetchPage callback function.
+Initializes the ZIP File System and returns an MSFetchPage callback function.
 
-\param zfs the ZipFileSystem to initialize
+\param zfs ZipFileSystem *; required caller-owned filesystem context retained while its page handler is installed.
 
-\param zipReader a device driver (interface object) between the Zip
-File System and the ZIP file. The example below extern declares a
-function that returns a ZipReader object. This function is typically
-created automatically by our bin2c tool which converts a ZIP file into
-a C array. The bin2c tool also generates a ZipReader object
-automatically. You can also create your own ZipReader driver object if
-you, for example, want to keep the ZIP file separate from your firmware.
+\param zipReader ZipReader *; required caller-owned initialized reader retained with zfs and its ZIP data.
+
+The reader connects the adapter to stored ZIP bytes. Supply an initialized
+reader using the external ZIP reader package's documented construction and
+storage interface.
 
 <b>Example code:</b>
 \code
@@ -105,29 +95,6 @@ wph.fetchPage = msInitZipFileSystem(&zfs, getZipReader());
 wph.fetchPageHndl=&zfs;
 \endcode
 
-The following example shows a code snippet from a ZIP file converted
-to C data by running the bin2c tool as follows:<br>bin2c -z getZipReader
-www.zip www.c
-
-\code
-static const U8 zipfileData[] = { ZIP FILE CONTENT HERE };
-
-//ZIP device driver function
-int readFromZipFile(CspReader* o,void* data,U32 offset,U32 size,int blockStart)
-{
-   memcpy(data, zipfileData+offset, size); // Copy ZIP content at offset pos
-   return 0; // OK
-}
-
-// Init and return a ZIP device driver
-ZipReader* getZipReader(void)
-{
-   static ZipReader zipReader;
-   ZipReader_constructor(&zipReader,readFromZipFile,sizeof(zipfileData));
-   CspReader_setIsValid(&zipReader);
-   return &zipReader;
-}
-\endcode
  */
 MSFetchPage msInitZipFileSystem(ZipFileSystem* zfs, ZipReader* zipReader);
 

@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: CSR.c 4007 2017-02-26 21:17:59Z gianluca $
+ *   $Id: CSR.c 7050 2026-12-01 19:13:16Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2018 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,18 +29,31 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://realtimelogic.com
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 
-/* This SharkSSL client example shows how to create a CSR (certificate signing
-   request) and how to sign it with a CA certificate.
+/*
+ * Create certificate signing requests (CSRs) and demonstrate certificate
+ * issuance with native SharkSSL APIs.
+ * Learn subject/SAN fields, key representations, CA authorization profiles
+ * and validation of issued identities. Feature macros select the algorithms
+ * and paths. Bundled keys, fixed serial numbers and validity dates are
+ * demonstrations, not a provisioning policy.
+ * Build and API guide: examples/doc/certificate-requests.md.
  */
+
 
 #include <SharkSslASN1.h>
+#include <SharkSslCSR.h>
+#include "ExampleRng.h"
+#include <stdarg.h>
 #include <string.h>
+
+#if (SHARKSSL_ENABLE_CSR_CREATION && SHARKSSL_ENABLE_CSR_SIGNING && \
+     SHARKSSL_ENABLE_RSA && SHARKSSL_USE_ECC)
+#include "CSRPolicyFixture.h"
+#endif
 
 
 
@@ -50,6 +63,11 @@
 
 
 #if (SHARKSSL_ENABLE_CSR_CREATION || SHARKSSL_ENABLE_CSR_SIGNING || SHARKSSL_ENABLE_ASN1_KEY_CREATION)
+/*
+ * Encode dataLen binary bytes into caller-provided Base64 storage for PEM
+ * output. Return the encoded byte count, or -1 if capacity is insufficient.
+ * The output is length-delimited, not null-terminated.
+ */
 int base64Encode(const U8 *data,
                  int dataLen,
                  char *b64Data,
@@ -87,6 +105,11 @@ int base64Encode(const U8 *data,
 }
 
 
+/*
+ * Print binary data between the supplied PEM boundary lines, wrapping Base64
+ * at 64 columns. Own and release the temporary encoding buffer; the input
+ * data stays with the caller.
+ */
 void
 printOutBase64(U8 *csrData, int csrDataLen, const char *begin, const char *end)
 {
@@ -129,6 +152,10 @@ printOutBase64(U8 *csrData, int csrDataLen, const char *begin, const char *end)
 
 
 #if SHARKSSL_ENABLE_CSR_CREATION 
+/*
+ * Print a DER certificate signing request as PEM so it can be passed to a CA.
+ * This formats a request; it does not issue a certificate.
+ */
 void printOutCSR(U8 *csrData, int csrDataLen)
 {
    static const char beginCSR[]={"-----BEGIN CERTIFICATE REQUEST-----\n"};
@@ -202,6 +229,11 @@ const char *privECBKeyPEM256 =
 
 
 #if SHARKSSL_ENABLE_CSR_SIGNING
+/*
+ * Print only the DER certificate portion as PEM. The caller retains the
+ * certificate buffer; use this output when a tool expects an X.509
+ * certificate rather than a SharkSSL identity.
+ */
 void printOutCert(U8 *csrData, int csrDataLen)
 {
    static const char beginCert[]={"-----BEGIN CERTIFICATE-----\n"};
@@ -211,7 +243,11 @@ void printOutCert(U8 *csrData, int csrDataLen)
 }
 
 
-/* Prints out an array with HEX values */
+/*
+ * Print a binary buffer as hexadecimal C initializer bytes. The caller
+ * supplies the surrounding declaration; do not expose output containing a
+ * product private key.
+ */
 void printOutBytes(unsigned char *char_seq, int char_len)
 {
    char i = 0;
@@ -240,7 +276,44 @@ void printOutBytes(unsigned char *char_seq, int char_len)
 }
 
 
-/* CSR signing using hard coded from/to dates and serial number */
+/*
+ * Approve exactly the demonstration DNS/IP Subject Alternative Names (SANs).
+ * Return zero to authorize those names or -1 to reject the request. A CA must
+ * apply its own authorization policy rather than trusting requested names.
+ */
+static int approveExampleSANs(void *context, const SharkSslCertSAN *names, U16 count)
+{
+   static const char *expected[] = {"realtimelogic.com", "sharkssl.com", "embeddedwebserver.net"};
+   static const U8 loopback[4] = {127, 0, 0, 1};
+   U16 i;
+   (void)context;
+   if (4 != count)
+   {
+      return -1;
+   }
+   if ((SHARKSSL_CERT_SAN_IP != names[0].type) || (4 != names[0].length) ||
+       (0 != memcmp(loopback, names[0].value, 4)))
+   {
+      return -1;
+   }
+   for (i = 0; i < 3; i++)
+   {
+      const SharkSslCertSAN *san = &names[3 - i];
+      if ((SHARKSSL_CERT_SAN_DNS != san->type) || (strlen(expected[i]) != san->length) ||
+          memcmp(expected[i], san->value, san->length))
+      {
+         return -1;
+      }
+   }
+   return 0;
+}
+
+/*
+ * Issue and print an identity using the example TLS-server profile, fixed
+ * serial number and validity interval. Return the signing result (positive
+ * length on success) and free the temporary identity after printing. Replace
+ * these policy choices and credentials for actual issuance.
+ */
 int signCSR(char *name, 
             U8 *csrData, 
             int csrDataLen,
@@ -250,13 +323,23 @@ int signCSR(char *name,
 {
    int certLen;
    SharkSslCert signedCSR;
+   SharkSslCertProfile profile;
    static const char *dateFrom = "20171230080102"; /* 2017-12-30 08:01:02 */
    static const char *dateTo   = "20271230080102"; /* 2027-12-30 08:01:02 */
 
-   certLen = SharkSslCert_signCSR(&signedCSR,
-                              csrData, csrDataLen,
+   /* A valid CSR proves possession of its key, not permission to use its
+    * requested names. The CA profile and callback make that authorization
+    * decision before issuance; replace this fixed allowlist for your devices.
+    */
+   profile.approveSANs = approveExampleSANs;
+   profile.context = NULL;
+   profile.pathLenConstraint = 0xFFFF;
+   profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER;
+   certLen = SharkSslCert_signCSR(&signedCSR, &profile,
+                              csrData,
                               CAcert, privKey,
                               (char*)dateFrom, (char*)dateTo,
+                              csrDataLen,
                               0x010203,
                               hashID);
 
@@ -269,8 +352,8 @@ int signCSR(char *name,
       printOutCert((U8*)signedCSR, SharkSslCert_len(signedCSR));
 
       /*
-       * Print out the full content of signed CSR certificate +
-       * private key in SharkSSL internal format.
+       * The full SharkSSL identity includes the certificate AND private key.
+       * This output teaches the format; keep product identities out of logs.
        */
       printf("const U8 signedCSR_%s[%d] =\n{\n   ", name, certLen);
       printOutBytes((unsigned char*)signedCSR, certLen);
@@ -596,8 +679,9 @@ const U8 sharkSslECCertCA_RTL[688] =
 #endif  /* SHARKSSL_ENABLE_CSR_SIGNING */
 
 
-/* Replace with a function that prints to a console or create a stub
- * that does nothing.
+/*
+ * Route example and socket-library diagnostics to the host console. A device
+ * port can replace this output hook with its serial console or logging API.
  */
 void _xprintf(const char* fmt, ...)
 {
@@ -610,6 +694,10 @@ void _xprintf(const char* fmt, ...)
 
 #if SHARKSSL_ENABLE_ASN1_KEY_CREATION
 #if (SHARKSSL_USE_ECC && SHARKSSL_ENABLE_ECCKEY_CREATE)
+/*
+ * Print an EC private key as PEM to illustrate key export. The caller owns
+ * the input; keep real signing keys out of console logs and public output.
+ */
 void printOutECKey(U8 *ecKeyData, int ecKeyDataLen)
 {
    static const char beginECKey[]={"-----BEGIN EC PRIVATE KEY-----\n"};
@@ -621,6 +709,11 @@ void printOutECKey(U8 *ecKeyData, int ecKeyDataLen)
 
 
 #if (SHARKSSL_ENABLE_RSA && SHARKSSL_ENABLE_RSAKEY_CREATE)
+/*
+ * Print an RSA private key as PEM to illustrate key export. The caller owns
+ * the input; protect this output when using any key other than the supplied
+ * demonstration material.
+ */
 void printOutRSAKey(U8 *rsaKeyData, int rsaKeyDataLen)
 {
    static const char beginRSAKey[]={"-----BEGIN RSA PRIVATE KEY-----\n"};
@@ -634,6 +727,38 @@ void printOutRSAKey(U8 *rsaKeyData, int rsaKeyDataLen)
 
 #if (SHARKSSL_ENABLE_CSR_CREATION && SHARKSSL_ENABLE_CSR_SIGNING && \
      SHARKSSL_ENABLE_RSA && SHARKSSL_USE_ECC)
+/*
+ * Allow the single DNS name used by the mixed-key signing examples. Return
+ * zero for that exact length-delimited name or -1 for every other requested
+ * identity.
+ */
+static int approveTestSANs(void *context, const SharkSslCertSAN *names, U16 count)
+{
+   static const char expected[] = "mixed-signing.example.invalid";
+   (void)context;
+   return ((1 == count) && (SHARKSSL_CERT_SAN_DNS == names[0].type) &&
+           ((sizeof(expected) - 1) == names[0].length) &&
+           (0 == memcmp(expected, names[0].value, names[0].length))) ? 0 : -1;
+}
+
+/*
+ * Reject every requested SAN by returning -1. This callback demonstrates that
+ * certificate issuance must honor a failed application authorization
+ * decision.
+ */
+static int rejectTestSANs(void *context, const SharkSslCertSAN *names, U16 count)
+{
+   (void)context;
+   (void)names;
+   (void)count;
+   return -1;
+}
+
+/*
+ * Sign a request with the selected issuer while applying the example SAN
+ * policy. Free a successfully created identity and return zero; return 1 when
+ * issuance fails.
+ */
 static int signCSRForTest(const char *name,
                           U8 *csrData,
                           int csrDataLen,
@@ -641,11 +766,17 @@ static int signCSRForTest(const char *name,
                           SharkSslKey privKey)
 {
    SharkSslCert signedCSR;
-   int certLen = SharkSslCert_signCSR(&signedCSR,
-                                      csrData, csrDataLen,
+   SharkSslCertProfile profile;
+   int certLen;
+   profile.approveSANs = approveTestSANs;
+   profile.context = NULL;
+   profile.pathLenConstraint = 0xFFFF;
+   profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER;
+   certLen = SharkSslCert_signCSR(&signedCSR, &profile,
+                                      csrData,
                                       caCert, privKey,
                                       "20260823000000", "20270823000000",
-                                      1, SHARKSSL_HASHID_SHA256);
+                                      csrDataLen, 1, SHARKSSL_HASHID_SHA256);
    if (certLen <= 0)
    {
       printf("FAIL %s (%d)\n", name, certLen);
@@ -657,7 +788,93 @@ static int signCSRForTest(const char *name,
 }
 
 
-static int mixedSigningTest(void)
+/*
+ * Create a self-signed TLS-server certificate and check that it is marked as
+ * a non-CA identity. Self-signing does not grant authority to issue other
+ * certificates. Return zero when the expected constraint is present,
+ * otherwise 1.
+ */
+static int selfSignedBasicConstraintsTest(void)
+{
+   static const U8 basicConstraintsNonCA[] = {0x06, 0x03, 0x55, 0x1D, 0x13, 0x04, 0x02, 0x30, 0x00};
+   U8 buf[2048];
+   U8 *csrData;
+   SharkSslASN1Create asn;
+   SharkSslCertDN subject;
+   SharkSslBitExtReq keyUsage;
+   SharkSslBitExtReq nsCertType;
+   SharkSslKey privKey = NULL;
+   SharkSslCert cert = NULL;
+   SharkSslCertProfile profile;
+   int csrDataLen, certLen, result = 1;
+   U16 i, derLen;
+
+   SharkSslCertDN_constructor(&subject);
+   SharkSslCertDN_setCommonName(&subject, "mixed-signing.example.invalid");
+   keyUsage.bits = SHARKSSL_X509_KU_DIGITAL_SIGNATURE;
+   nsCertType.bits = SHARKSSL_X509_NS_CERT_TYPE_SSL_SERVER;
+   privKey = (SharkSslKey)sharkssl_PEM_to_ECCKey(privECKeyPEM256, NULL);
+   if (!privKey)
+   {
+      printf("FAIL self-signed private key\n");
+      goto cleanup;
+   }
+   SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
+   if (SharkSslASN1Create_CSR(&asn, privKey, SHARKSSL_HASHID_SHA256, &subject,
+                              "mixed-signing.example.invalid", &keyUsage, &nsCertType))
+   {
+      printf("FAIL self-signed CSR creation\n");
+      goto cleanup;
+   }
+   csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
+   profile.approveSANs = approveTestSANs;
+   profile.context = NULL;
+   profile.pathLenConstraint = 0xFFFF;
+   profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER_SELF_SIGNED;
+   certLen = SharkSslCert_signCSR(&cert, &profile, csrData, NULL, privKey,
+                                 "20261024000000", "20271024000000",
+                                 csrDataLen, 1, SHARKSSL_HASHID_SHA256);
+   if (certLen <= 0)
+   {
+      printf("FAIL self-signed certificate (%d)\n", certLen);
+      goto cleanup;
+   }
+   derLen = SharkSslCert_len(cert);
+   for (i = 0; (U16)(i + sizeof(basicConstraintsNonCA)) <= derLen; i++)
+   {
+      if (0 == memcmp(cert + i, basicConstraintsNonCA, sizeof(basicConstraintsNonCA)))
+      {
+         printOutCert((U8*)cert, derLen);
+         printf("PASS self-signed BasicConstraints DER\n");
+         result = 0;
+         break;
+      }
+   }
+   if (result)
+   {
+      printf("FAIL self-signed BasicConstraints DER\n");
+   }
+
+cleanup:
+   if (cert)
+   {
+      baFree((void*)cert);
+   }
+   if (privKey)
+   {
+      SharkSslECCKey_free(privKey);
+   }
+   return result;
+}
+
+
+/*
+ * Exercise RSA/ECC issuer and subject combinations plus root, intermediate
+ * and leaf profiles. Rejection cases illustrate SAN authorization, key
+ * consistency and CA path limits. dumpCerts optionally prints certificates;
+ * return zero when all expected outcomes hold, otherwise 1.
+ */
+static int mixedSigningTest(int dumpCerts)
 {
    U8 buf[2048];
    U8 *csrData;
@@ -668,9 +885,11 @@ static int mixedSigningTest(void)
    SharkSslBitExtReq keyUsage;
    SharkSslBitExtReq nsCertType;
    SharkSslKey privKey;
-
-   sharkssl_entropy(0xDEADBEEF);
-   sharkssl_entropy(baGetUnixTime());
+   SharkSslCert rootCert, intermediateCert, leafCert, rejectedCert;
+   SharkSslCertProfile profile;
+   U8 *keyY;
+   U16 keyYLen;
+   int certLen;
 
    SharkSslCertDN_constructor(&subject);
    SharkSslCertDN_setCommonName(&subject, "mixed-signing.example.invalid");
@@ -687,16 +906,64 @@ static int mixedSigningTest(void)
    }
    SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
    if (SharkSslASN1Create_CSR(&asn, privKey, SHARKSSL_HASHID_SHA256,
-                              &subject, NULL, &keyUsage, &nsCertType))
+                              &subject, "mixed-signing.example.invalid", &keyUsage, &nsCertType))
    {
       printf("FAIL create ECC CSR\n");
-      failed++;
+      failed += 2;
    }
    else
    {
       csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
       failed += signCSRForTest("RSA CA signs ECC CSR", csrData, csrDataLen,
                                (SharkSslCert)sharkSslRSACertCA_RTL, privKey);
+      profile.approveSANs = rejectTestSANs;
+      profile.context = NULL;
+      profile.pathLenConstraint = 0xFFFF;
+      profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER;
+      certLen = SharkSslCert_signCSR(&intermediateCert, &profile, csrData,
+                                    (SharkSslCert)sharkSslRSACertCA_RTL, privKey,
+                                    "20260823000000", "20270823000000", csrDataLen, 4, SHARKSSL_HASHID_SHA256);
+      if ((certLen >= 0) || (NULL != intermediateCert))
+      {
+         printf("FAIL rejected SAN policy\n");
+         failed++;
+         if (NULL != intermediateCert)
+         {
+            baFree((void*)intermediateCert);
+         }
+      }
+      else
+      {
+         printf("PASS rejected SAN policy\n");
+      }
+      profile.approveSANs = approveTestSANs;
+      if (!SharkSslECCKey_vectSize_keyInfo(privKey, NULL, NULL, NULL, NULL, &keyY, &keyYLen) ||
+          (NULL == keyY) || (0 == keyYLen))
+      {
+         printf("FAIL ECC key inspection\n");
+         failed++;
+      }
+      else
+      {
+         keyY[0] ^= 1;
+         certLen = SharkSslCert_signCSR(&rejectedCert, &profile, csrData,
+                                       (SharkSslCert)sharkSslRSACertCA_RTL, privKey,
+                                       "20260823000000", "20270823000000", csrDataLen, 8, SHARKSSL_HASHID_SHA256);
+         keyY[0] ^= 1;
+         if ((certLen >= 0) || (NULL != rejectedCert))
+         {
+            printf("FAIL ECC public key mismatch\n");
+            failed++;
+            if (NULL != rejectedCert)
+            {
+               baFree((void*)rejectedCert);
+            }
+         }
+         else
+         {
+            printf("PASS ECC public key mismatch\n");
+         }
+      }
    }
    SharkSslECCKey_free(privKey);
 
@@ -708,7 +975,7 @@ static int mixedSigningTest(void)
    }
    SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
    if (SharkSslASN1Create_CSR(&asn, privKey, SHARKSSL_HASHID_SHA256,
-                              &subject, NULL, &keyUsage, &nsCertType))
+                              &subject, "mixed-signing.example.invalid", &keyUsage, &nsCertType))
    {
       printf("FAIL create RSA CSR\n");
       failed++;
@@ -721,19 +988,794 @@ static int mixedSigningTest(void)
    }
    SharkSslRSAKey_free(privKey);
 
-   printf("TEST_SUMMARY %d %d\n", 2 - failed, 2);
+   privKey = (SharkSslKey)sharkssl_PEM_to_ECCKey(privECKeyPEM256, NULL);
+   SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
+   profile.approveSANs = NULL;
+   profile.context = NULL;
+   profile.pathLenConstraint = 1;
+   profile.type = SHARKSSL_CERT_PROFILE_ROOT_CA;
+   if ((NULL == privKey) ||
+       SharkSslASN1Create_CSR(&asn, privKey, SHARKSSL_HASHID_SHA256, &subject, NULL, &keyUsage, &nsCertType))
+   {
+      printf("FAIL create root CSR\n");
+      failed += 5;
+      if (NULL != privKey)
+      {
+         SharkSslECCKey_free(privKey);
+      }
+   }
+   else
+   {
+      csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
+      certLen = SharkSslCert_signCSR(&rootCert, &profile, csrData, NULL, privKey,
+                                    "20260823000000", "20270823000000", csrDataLen, 2, SHARKSSL_HASHID_SHA256);
+      SharkSslECCKey_free(privKey);
+      privKey = NULL;
+      if (certLen <= 0)
+      {
+         printf("FAIL root CA (%d)\n", certLen);
+         failed += 5;
+      }
+      else
+      {
+         printf("PASS root CA\n");
+         if (dumpCerts)
+         {
+            printOutCert((U8*)rootCert, SharkSslCert_len(rootCert));
+         }
+         privKey = sharkssl_PEM_to_RSAKey(privRSAKeyPEM2048, NULL);
+         SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
+         profile.pathLenConstraint = 0;
+         profile.type = SHARKSSL_CERT_PROFILE_INTERMEDIATE_CA;
+         if ((NULL == privKey) ||
+             SharkSslASN1Create_CSR(&asn, privKey, SHARKSSL_HASHID_SHA256, &subject, NULL, &keyUsage, &nsCertType))
+         {
+            printf("FAIL create intermediate CSR\n");
+            failed += 4;
+         }
+         else
+         {
+            csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
+            certLen = SharkSslCert_signCSR(&intermediateCert, &profile, csrData, rootCert, privKey,
+                                          "20260823000000", "20270823000000", csrDataLen, 3, SHARKSSL_HASHID_SHA256);
+            if (certLen <= 0)
+            {
+               printf("FAIL intermediate CA (%d)\n", certLen);
+               failed += 4;
+            }
+            else
+            {
+               printf("PASS intermediate CA\n");
+               if (dumpCerts)
+               {
+                  printOutCert((U8*)intermediateCert, SharkSslCert_len(intermediateCert));
+               }
+               certLen = SharkSslCert_signCSR(&rejectedCert, &profile, csrData, intermediateCert, privKey,
+                                             "20260823000000", "20270823000000", csrDataLen, 5, SHARKSSL_HASHID_SHA256);
+               if ((certLen >= 0) || (NULL != rejectedCert))
+               {
+                  printf("FAIL issuer path length policy\n");
+                  failed++;
+                  if (NULL != rejectedCert)
+                  {
+                     baFree((void*)rejectedCert);
+                  }
+               }
+               else
+               {
+                  printf("PASS issuer path length policy\n");
+               }
+               SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
+               profile.approveSANs = approveTestSANs;
+               profile.pathLenConstraint = 0xFFFF;
+               profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER;
+               if (SharkSslASN1Create_CSR(&asn, privKey, SHARKSSL_HASHID_SHA256, &subject,
+                                          "mixed-signing.example.invalid", &keyUsage, &nsCertType))
+               {
+                  printf("FAIL create leaf CSR for issuer policy test\n");
+                  failed += 2;
+               }
+               else
+               {
+                  csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
+                  certLen = SharkSslCert_signCSR(&leafCert, &profile, csrData, rootCert, privKey,
+                                                "20260823000000", "20270823000000", csrDataLen, 6, SHARKSSL_HASHID_SHA256);
+                  if (certLen <= 0)
+                  {
+                     printf("FAIL create leaf for issuer policy test\n");
+                     failed += 2;
+                  }
+                  else
+                  {
+                     certLen = SharkSslCert_signCSR(&rejectedCert, &profile, csrData, leafCert, privKey,
+                                                   "20260823000000", "20270823000000", csrDataLen, 7, SHARKSSL_HASHID_SHA256);
+                     if ((certLen >= 0) || (NULL != rejectedCert))
+                     {
+                        printf("FAIL non-CA issuer policy\n");
+                        failed++;
+                        if (NULL != rejectedCert)
+                        {
+                           baFree((void*)rejectedCert);
+                        }
+                     }
+                     else
+                     {
+                        printf("PASS non-CA issuer policy\n");
+                     }
+                     if (!SharkSslCert_vectSize_keyInfo(rootCert, NULL, NULL, NULL, NULL, &keyY, &keyYLen) ||
+                         (NULL == keyY) || (0 == keyYLen))
+                     {
+                        printf("FAIL issuer key inspection\n");
+                        failed++;
+                     }
+                     else
+                     {
+                        keyY[0] ^= 1;
+                        certLen = SharkSslCert_signCSR(&rejectedCert, &profile, csrData, rootCert, privKey,
+                                                      "20260823000000", "20270823000000", csrDataLen, 9, SHARKSSL_HASHID_SHA256);
+                        keyY[0] ^= 1;
+                        if ((certLen >= 0) || (NULL != rejectedCert))
+                        {
+                           printf("FAIL issuer public key mismatch\n");
+                           failed++;
+                           if (NULL != rejectedCert)
+                           {
+                              baFree((void*)rejectedCert);
+                           }
+                        }
+                        else
+                        {
+                           printf("PASS issuer public key mismatch\n");
+                        }
+                     }
+                     baFree((void*)leafCert);
+                  }
+               }
+               baFree((void*)intermediateCert);
+            }
+         }
+         if (NULL != privKey)
+         {
+            SharkSslRSAKey_free(privKey);
+         }
+         baFree((void*)rootCert);
+      }
+   }
+
+   printf("TEST_SUMMARY %d %d\n", 9 - failed, 9);
    return failed ? 1 : 0;
+}
+
+
+/*
+ * Validate an imported CA chain, then vary the key, trust anchor, date and
+ * encoded bytes to demonstrate rejection cases. Fixed validation dates keep
+ * the example independent of the host clock. Return zero only when all
+ * expected results are observed.
+ */
+static int validateCAChainTest(void)
+{
+   U8 buf[2048], *csrData, *corrupt = NULL, *trailing = NULL;
+   SharkSslASN1Create asn;
+   SharkSslCertDN subject;
+   SharkSslBitExtReq keyUsage, nsCertType;
+   SharkSslCertProfile profile;
+   SharkSslCertDER chain[2], trustedRoot;
+   SharkSslCert rootCert = (SharkSslCert)sharkSslRSACertCA_RTL, issuerCert = NULL;
+   SharkSslKey rootKey = NULL, issuerKey = NULL;
+   int csrDataLen, certLen, passed = 0;
+
+   rootKey = sharkssl_PEM_to_RSAKey(privRSAKeyPEM2048, NULL);
+   issuerKey = (SharkSslKey)sharkssl_PEM_to_ECCKey(privECKeyPEM256, NULL);
+   if ((NULL == rootKey) || (NULL == issuerKey))
+   {
+      printf("FAIL parse CA chain keys\n");
+      goto cleanup;
+   }
+   SharkSslCertDN_constructor(&subject);
+   SharkSslCertDN_setCommonName(&subject, "chain-issuer.example.invalid");
+   keyUsage.bits = SHARKSSL_X509_KU_KEY_CERT_SIGN | SHARKSSL_X509_KU_CRL_SIGN;
+   nsCertType.bits = SHARKSSL_X509_NS_CERT_TYPE_SSL_CA;
+   profile.approveSANs = NULL;
+   profile.context = NULL;
+   profile.pathLenConstraint = 0;
+   profile.type = SHARKSSL_CERT_PROFILE_INTERMEDIATE_CA;
+   SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
+   if (SharkSslASN1Create_CSR(&asn, issuerKey, SHARKSSL_HASHID_SHA256, &subject,
+                             NULL, &keyUsage, &nsCertType))
+   {
+      printf("FAIL create ECC intermediate CSR\n");
+      goto cleanup;
+   }
+   csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
+   certLen = SharkSslCert_signCSR(&issuerCert, &profile, csrData, rootCert, issuerKey,
+                                 "20180101000000", "20190101000000", csrDataLen, 11, SHARKSSL_HASHID_SHA256);
+   if (certLen <= 0)
+   {
+      printf("FAIL sign ECC intermediate CSR (%d)\n", certLen);
+      goto cleanup;
+   }
+   chain[0].data = issuerCert;
+   chain[0].length = SharkSslCert_len(issuerCert);
+   chain[1].data = rootCert;
+   chain[1].length = SharkSslCert_len(rootCert);
+   trustedRoot = chain[1];
+   if (0 == SharkSslCert_validateCAChain(chain, &trustedRoot, issuerKey, "20180901000000", 2))
+   {
+      printf("PASS imported ECC CA under RSA root\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL imported ECC CA under RSA root\n");
+   }
+   if (SharkSslCert_validateCAChain(chain, &trustedRoot, rootKey, "20180901000000", 2))
+   {
+      printf("PASS imported CA wrong key rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL imported CA wrong key accepted\n");
+   }
+   if (SharkSslCert_validateCAChain(chain, &chain[0], issuerKey, "20180901000000", 2))
+   {
+      printf("PASS untrusted root rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL untrusted root accepted\n");
+   }
+   if (SharkSslCert_validateCAChain(chain, &trustedRoot, issuerKey, "20280901000000", 2))
+   {
+      printf("PASS expired CA chain rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL expired CA chain accepted\n");
+   }
+   if (SharkSslCert_validateCAChain(chain, &trustedRoot, issuerKey, "20190229000000", 2))
+   {
+      printf("PASS invalid validation date rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL invalid validation date accepted\n");
+   }
+   trailing = (U8*)baMalloc(chain[0].length + 1);
+   if (NULL != trailing)
+   {
+      memcpy(trailing, chain[0].data, chain[0].length);
+      trailing[chain[0].length] = 0;
+      chain[0].data = trailing;
+      chain[0].length++;
+      if (SharkSslCert_validateCAChain(chain, &trustedRoot, issuerKey, "20180901000000", 2))
+      {
+         printf("PASS trailing certificate data rejected\n");
+         passed++;
+      }
+      else
+      {
+         printf("FAIL trailing certificate data accepted\n");
+      }
+      chain[0].data = issuerCert;
+      chain[0].length--;
+   }
+   corrupt = (U8*)baMalloc(chain[0].length);
+   if (NULL != corrupt)
+   {
+      memcpy(corrupt, chain[0].data, chain[0].length);
+      corrupt[chain[0].length - 1] ^= 1;
+      chain[0].data = corrupt;
+      if (SharkSslCert_validateCAChain(chain, &trustedRoot, issuerKey, "20180901000000", 2))
+      {
+         printf("PASS altered CA signature rejected\n");
+         passed++;
+      }
+      else
+      {
+         printf("FAIL altered CA signature accepted\n");
+      }
+   }
+
+cleanup:
+   if (NULL != trailing)
+   {
+      baFree(trailing);
+   }
+   if (NULL != corrupt)
+   {
+      baFree(corrupt);
+   }
+   if (NULL != issuerCert)
+   {
+      baFree((void*)issuerCert);
+   }
+   if (NULL != issuerKey)
+   {
+      SharkSslECCKey_free(issuerKey);
+   }
+   if (NULL != rootKey)
+   {
+      SharkSslRSAKey_free(rootKey);
+   }
+   printf("CA_CHAIN_SUMMARY %d 7\n", passed);
+   return (7 == passed) ? 0 : 1;
+}
+
+
+/*
+ * Authorize the example device DNS name and IPv4 address in either order.
+ * Require both, with no extra names; return zero to approve or -1 to reject.
+ */
+static int approveIssuedTestSANs(void *context, const SharkSslCertSAN *names, U16 count)
+{
+   static const U8 ip[4] = {192, 0, 2, 45};
+   static const char dns[] = "device.local";
+   U16 i, matched = 0;
+   (void)context;
+
+   if (2 != count)
+   {
+      return -1;
+   }
+   for (i = 0; i < count; i++)
+   {
+      if ((SHARKSSL_CERT_SAN_DNS == names[i].type) && (sizeof(dns) - 1 == names[i].length) &&
+          (0 == memcmp(dns, names[i].value, names[i].length)))
+      {
+         matched |= 1;
+      }
+      else if ((SHARKSSL_CERT_SAN_IP == names[i].type) && (4 == names[i].length) &&
+               (0 == memcmp(ip, names[i].value, 4)))
+      {
+         matched |= 2;
+      }
+      else
+      {
+         return -1;
+      }
+   }
+   return (3 == matched) ? 0 : -1;
+}
+
+
+/*
+ * Check that an issued certificate matches the intended issuer, private key,
+ * names and validity interval. Deliberately mismatched inputs illustrate why
+ * signature verification alone is not enough. Return zero when all expected
+ * acceptance/rejection results hold.
+ */
+static int validateIssuedIdentityTest(void)
+{
+   static const U8 ip[4] = {192, 0, 2, 45};
+   static const U8 wrongIP[4] = {192, 0, 2, 46};
+   static const U8 dns[] = "device.local";
+   U8 buf[2048], *csrData, *corrupt = NULL;
+   SharkSslASN1Create asn;
+   SharkSslCertDN subject;
+   SharkSslBitExtReq keyUsage, nsCertType;
+   SharkSslCertProfile profile;
+   SharkSslCertSAN approved[2];
+   SharkSslCertDER issued, issuer, wrongIssuer;
+   SharkSslCert leafCert = NULL;
+   SharkSslKey leafKey = NULL, wrongKey = NULL;
+   int csrDataLen, certLen, passed = 0;
+
+   leafKey = (SharkSslKey)sharkssl_PEM_to_ECCKey(privECKeyPEM256, NULL);
+   wrongKey = sharkssl_PEM_to_RSAKey(privRSAKeyPEM2048, NULL);
+   if ((NULL == leafKey) || (NULL == wrongKey))
+   {
+      printf("FAIL parse issued identity keys\n");
+      goto cleanup;
+   }
+   SharkSslCertDN_constructor(&subject);
+   SharkSslCertDN_setCommonName(&subject, "device.local");
+   keyUsage.bits = SHARKSSL_X509_KU_DIGITAL_SIGNATURE;
+   nsCertType.bits = 0;
+   profile.approveSANs = approveIssuedTestSANs;
+   profile.context = NULL;
+   profile.pathLenConstraint = 0xFFFF;
+   profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER;
+   SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
+   if (SharkSslASN1Create_CSR(&asn, leafKey, SHARKSSL_HASHID_SHA256, &subject,
+                             "device.local;IP:192.0.2.45", &keyUsage, &nsCertType))
+   {
+      printf("FAIL create issued identity CSR\n");
+      goto cleanup;
+   }
+   csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
+   certLen = SharkSslCert_signCSR(&leafCert, &profile, csrData, (SharkSslCert)sharkSslRSACertCA_RTL,
+                                 leafKey, "20180101000000", "20190101000000", csrDataLen, 12, SHARKSSL_HASHID_SHA256);
+   if (certLen <= 0)
+   {
+      printf("FAIL sign issued identity certificate (%d)\n", certLen);
+      goto cleanup;
+   }
+   issued.data = leafCert;
+   issued.length = SharkSslCert_len(leafCert);
+   issuer.data = sharkSslRSACertCA_RTL;
+   issuer.length = SharkSslCert_len((SharkSslCert)sharkSslRSACertCA_RTL);
+   wrongIssuer.data = sharkSslECCertCA_RTL;
+   wrongIssuer.length = SharkSslCert_len((SharkSslCert)sharkSslECCertCA_RTL);
+   approved[0].value = dns;
+   approved[0].length = sizeof(dns) - 1;
+   approved[0].type = SHARKSSL_CERT_SAN_DNS;
+   approved[1].value = ip;
+   approved[1].length = 4;
+   approved[1].type = SHARKSSL_CERT_SAN_IP;
+   if (0 == SharkSslCert_validateIssuedIdentity(&issued, &issuer, leafKey, approved,
+                                               "20180101000000", "20190101000000", "20180901000000", 2))
+   {
+      printf("PASS issued DNS/IP identity\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL issued DNS/IP identity\n");
+   }
+   if (SharkSslCert_validateIssuedIdentity(&issued, &issuer, wrongKey, approved,
+                                           "20180101000000", "20190101000000", "20180901000000", 2))
+   {
+      printf("PASS issued wrong key rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL issued wrong key accepted\n");
+   }
+   approved[1].value = wrongIP;
+   if (SharkSslCert_validateIssuedIdentity(&issued, &issuer, leafKey, approved,
+                                           "20180101000000", "20190101000000", "20180901000000", 2))
+   {
+      printf("PASS issued wrong IP rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL issued wrong IP accepted\n");
+   }
+   approved[1].value = ip;
+   if (SharkSslCert_validateIssuedIdentity(&issued, &issuer, leafKey, approved,
+                                           "20180101000000", "20190101000000", "20180901000000", 1))
+   {
+      printf("PASS issued extra SAN rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL issued extra SAN accepted\n");
+   }
+   if (SharkSslCert_validateIssuedIdentity(&issued, &wrongIssuer, leafKey, approved,
+                                           "20180101000000", "20190101000000", "20180901000000", 2))
+   {
+      printf("PASS issued wrong issuer rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL issued wrong issuer accepted\n");
+   }
+   if (SharkSslCert_validateIssuedIdentity(&issued, &issuer, leafKey, approved,
+                                           "20180101000000", "20190102000000", "20180901000000", 2))
+   {
+      printf("PASS issued wrong validity rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL issued wrong validity accepted\n");
+   }
+   if (SharkSslCert_validateIssuedIdentity(&issued, &issuer, leafKey, approved,
+                                           "20180101000000", "20190101000000", "20200101000000", 2))
+   {
+      printf("PASS issued expired certificate rejected\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL issued expired certificate accepted\n");
+   }
+   corrupt = (U8*)baMalloc(issued.length);
+   if (NULL != corrupt)
+   {
+      memcpy(corrupt, issued.data, issued.length);
+      corrupt[issued.length - 1] ^= 1;
+      issued.data = corrupt;
+      if (SharkSslCert_validateIssuedIdentity(&issued, &issuer, leafKey, approved,
+                                              "20180101000000", "20190101000000", "20180901000000", 2))
+      {
+         printf("PASS issued altered signature rejected\n");
+         passed++;
+      }
+      else
+      {
+         printf("FAIL issued altered signature accepted\n");
+      }
+   }
+
+cleanup:
+   if (NULL != corrupt)
+   {
+      baFree(corrupt);
+   }
+   if (NULL != leafCert)
+   {
+      baFree((void*)leafCert);
+   }
+   if (NULL != leafKey)
+   {
+      SharkSslECCKey_free(leafKey);
+   }
+   if (NULL != wrongKey)
+   {
+      SharkSslRSAKey_free(wrongKey);
+   }
+   printf("ISSUED_IDENTITY_SUMMARY %d 8\n", passed);
+   return (8 == passed) ? 0 : 1;
+}
+
+
+/*
+ * Create an intermediate CA and use it to issue a device identity. Validate
+ * the intermediate chain and the leaf against its immediate issuer, including
+ * rejection of the wrong issuer. Return zero when the expected outcomes hold.
+ */
+static int signedIntermediateTest(void)
+{
+   static const U8 ip[4] = {192, 0, 2, 45};
+   static const U8 dns[] = "device.local";
+   U8 buf[2048], *csrData;
+   SharkSslASN1Create asn;
+   SharkSslCertDN subject;
+   SharkSslBitExtReq keyUsage, nsCertType;
+   SharkSslCertProfile profile;
+   SharkSslCertSAN approved[2];
+   SharkSslCertDER chain[2], trustedRoot, issued, issuer;
+   SharkSslCert rootCert = (SharkSslCert)sharkSslRSACertCA_RTL;
+   SharkSslCert intermediateCert = NULL, leafCert = NULL;
+   SharkSslKey intermediateKey = NULL, leafKey = NULL;
+   int csrDataLen, certLen, passed = 0;
+
+   intermediateKey = (SharkSslKey)sharkssl_PEM_to_ECCKey(privECKeyPEM256, NULL);
+   leafKey = sharkssl_PEM_to_RSAKey(privRSAKeyPEM2048, NULL);
+   if ((NULL == intermediateKey) || (NULL == leafKey))
+   {
+      printf("FAIL parse signed-intermediate keys\n");
+      goto cleanup;
+   }
+   SharkSslCertDN_constructor(&subject);
+   SharkSslCertDN_setCommonName(&subject, "distinct-intermediate.example.invalid");
+   keyUsage.bits = SHARKSSL_X509_KU_KEY_CERT_SIGN | SHARKSSL_X509_KU_CRL_SIGN;
+   nsCertType.bits = SHARKSSL_X509_NS_CERT_TYPE_SSL_CA;
+   profile.approveSANs = NULL;
+   profile.context = NULL;
+   profile.pathLenConstraint = 0;
+   profile.type = SHARKSSL_CERT_PROFILE_INTERMEDIATE_CA;
+   SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
+   if (SharkSslASN1Create_CSR(&asn, intermediateKey, SHARKSSL_HASHID_SHA256, &subject,
+                             NULL, &keyUsage, &nsCertType))
+   {
+      printf("FAIL create signed-intermediate CSR\n");
+      goto cleanup;
+   }
+   csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
+   certLen = SharkSslCert_signCSR(&intermediateCert, &profile, csrData, rootCert, intermediateKey,
+                                 "20180101000000", "20190101000000", csrDataLen, 21, SHARKSSL_HASHID_SHA256);
+   if (certLen <= 0)
+   {
+      printf("FAIL sign distinct intermediate (%d)\n", certLen);
+      goto cleanup;
+   }
+   chain[0].data = intermediateCert;
+   chain[0].length = SharkSslCert_len(intermediateCert);
+   chain[1].data = rootCert;
+   chain[1].length = SharkSslCert_len(rootCert);
+   trustedRoot = chain[1];
+   if (0 == SharkSslCert_validateCAChain(chain, &trustedRoot, intermediateKey,
+                                         "20180901000000", 2))
+   {
+      printf("PASS distinct intermediate chains to root\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL distinct intermediate chains to root\n");
+   }
+
+   SharkSslCertDN_constructor(&subject);
+   SharkSslCertDN_setCommonName(&subject, "device.local");
+   keyUsage.bits = SHARKSSL_X509_KU_DIGITAL_SIGNATURE;
+   nsCertType.bits = 0;
+   profile.approveSANs = approveIssuedTestSANs;
+   profile.context = NULL;
+   profile.pathLenConstraint = 0xFFFF;
+   profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER;
+   SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
+   if (SharkSslASN1Create_CSR(&asn, leafKey, SHARKSSL_HASHID_SHA256, &subject,
+                             "device.local;IP:192.0.2.45", &keyUsage, &nsCertType))
+   {
+      printf("FAIL create leaf CSR under intermediate\n");
+      goto cleanup;
+   }
+   csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
+   certLen = SharkSslCert_signCSR(&leafCert, &profile, csrData, intermediateCert, leafKey,
+                                 "20180101000000", "20190101000000", csrDataLen, 22, SHARKSSL_HASHID_SHA256);
+   if (certLen <= 0)
+   {
+      printf("FAIL sign leaf under intermediate (%d)\n", certLen);
+      goto cleanup;
+   }
+   issued.data = leafCert;
+   issued.length = SharkSslCert_len(leafCert);
+   issuer = chain[0];
+   approved[0].value = dns;
+   approved[0].length = sizeof(dns) - 1;
+   approved[0].type = SHARKSSL_CERT_SAN_DNS;
+   approved[1].value = ip;
+   approved[1].length = sizeof(ip);
+   approved[1].type = SHARKSSL_CERT_SAN_IP;
+   if (0 == SharkSslCert_validateIssuedIdentity(&issued, &issuer, leafKey, approved,
+                                               "20180101000000", "20190101000000", "20180901000000", 2))
+   {
+      printf("PASS leaf issuer is distinct intermediate subject\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL leaf issuer is distinct intermediate subject\n");
+   }
+   if (SharkSslCert_validateIssuedIdentity(&issued, &trustedRoot, leafKey, approved,
+                                           "20180101000000", "20190101000000", "20180901000000", 2))
+   {
+      printf("PASS root rejected as leaf issuer\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL root accepted as leaf issuer\n");
+   }
+
+cleanup:
+   if (NULL != leafCert)
+   {
+      baFree((void*)leafCert);
+   }
+   if (NULL != intermediateCert)
+   {
+      baFree((void*)intermediateCert);
+   }
+   if (NULL != leafKey)
+   {
+      SharkSslRSAKey_free(leafKey);
+   }
+   if (NULL != intermediateKey)
+   {
+      SharkSslECCKey_free(intermediateKey);
+   }
+   printf("SIGNED_INTERMEDIATE_SUMMARY %d 3\n", passed);
+   return (3 == passed) ? 0 : 1;
+}
+
+
+/*
+ * Compare an ignorable unknown noncritical extension with an unsupported
+ * certificatePolicies extension. The pinned-anchor setup isolates extension-
+ * policy handling. Return zero when both expected outcomes hold, otherwise 1.
+ */
+static int noncriticalPolicyTest(void)
+{
+   U8 altered[sizeof(csrPolicyUnknownCA)];
+   SharkSslCertDER cert;
+   SharkSslKey expectedKey = NULL;
+   U16 i, oidOffset = 0, oidCount = 0;
+   int passed = 0;
+
+   expectedKey = (SharkSslKey)sharkssl_PEM_to_ECCKey(privECKeyPEM256, NULL);
+   if (NULL == expectedKey)
+   {
+      printf("FAIL parse policy fixture key\n");
+      goto cleanup;
+   }
+   cert.data = csrPolicyUnknownCA;
+   cert.length = sizeof(csrPolicyUnknownCA);
+   if (0 == SharkSslCert_validateCAChain(&cert, &cert, expectedKey, "20270101000000", 1))
+   {
+      printf("PASS unknown noncritical CA extension allowed\n");
+      passed++;
+   }
+   else
+   {
+      printf("FAIL unknown noncritical CA extension rejected\n");
+   }
+   memcpy(altered, csrPolicyUnknownCA, sizeof(altered));
+   for (i = 0; i + 5 <= sizeof(altered); i++)
+   {
+      if ((0x06 == altered[i]) && (0x03 == altered[i + 1]) &&
+          (0x55 == altered[i + 2]) && (0x1D == altered[i + 3]) &&
+          (0x7F == altered[i + 4]))
+      {
+         oidOffset = i + 4;
+         oidCount++;
+      }
+   }
+   if (1 == oidCount)
+   {
+      /* The modified cert is a pinned trust anchor; its signature is not rechecked. */
+      altered[oidOffset] = 0x20; /* certificatePolicies, 2.5.29.32 */
+      cert.data = altered;
+      if (SharkSslCert_validateCAChain(&cert, &cert, expectedKey, "20270101000000", 1))
+      {
+         printf("PASS noncritical certificatePolicies rejected\n");
+         passed++;
+      }
+      else
+      {
+         printf("FAIL noncritical certificatePolicies accepted\n");
+      }
+   }
+   else
+   {
+      printf("FAIL policy fixture OID count (%u)\n", (unsigned)oidCount);
+   }
+
+cleanup:
+   if (NULL != expectedKey)
+   {
+      SharkSslECCKey_free(expectedKey);
+   }
+   printf("NONCRITICAL_POLICY_SUMMARY %d 2\n", passed);
+   return (2 == passed) ? 0 : 1;
 }
 #endif
 
 
+/*
+ * Initialize randomness and run the configured CSR/key-generation examples,
+ * or dispatch a selected validation demonstration. Feature macros choose the
+ * supported algorithms and issuance paths. The printed keys and fixed policy
+ * values are demonstration material.
+ */
 int main(int argc, char **argv)
 {
+   /* Demonstration only. Replace with platform entropy in a product. */
+   if (sharkssl_exampleSeed())
+   {
+      printf("Cannot initialize example RNG.\n");
+      return 1;
+   }
    #if (SHARKSSL_ENABLE_CSR_CREATION && SHARKSSL_ENABLE_CSR_SIGNING && \
         SHARKSSL_ENABLE_RSA && SHARKSSL_USE_ECC)
    if ((2 == argc) && (0 == strcmp(argv[1], "--mixed-signing-test")))
    {
-      return mixedSigningTest();
+      return mixedSigningTest(0);
+   }
+   if ((2 == argc) && (0 == strcmp(argv[1], "--self-signed-basic-constraints-test")))
+   {
+      return selfSignedBasicConstraintsTest();
+   }
+   if ((2 == argc) && (0 == strcmp(argv[1], "--key-id-test")))
+   {
+      return mixedSigningTest(1);
+   }
+   if ((2 == argc) && (0 == strcmp(argv[1], "--ca-chain-test")))
+   {
+      return validateCAChainTest();
+   }
+   if ((2 == argc) && (0 == strcmp(argv[1], "--issued-identity-test")))
+   {
+      return validateIssuedIdentityTest();
+   }
+   if ((2 == argc) && (0 == strcmp(argv[1], "--signed-intermediate-test")))
+   {
+      return signedIntermediateTest();
+   }
+   if ((2 == argc) && (0 == strcmp(argv[1], "--noncritical-policy-test")))
+   {
+      return noncriticalPolicyTest();
    }
    #else
    (void)argc;
@@ -766,9 +1808,6 @@ int main(int argc, char **argv)
    /* double separators (;) are ignored, a final separator is optional */
    const static char *subjAltNames = "realtimelogic.com;sharkssl.com;embeddedwebserver.net;IP:127.0.0.1";
 
-   sharkssl_entropy(0xDEADBEEF);  /* do not forget to initialize the RNG! */
-   sharkssl_entropy(baGetUnixTime());   /* do not forget to seed the RNG! */
-
    SharkSslCertDN_constructor(&subject);
    SharkSslCertDN_setCommonName(&subject,"www.realtimelogic.com");
    SharkSslCertDN_setCountryName(&subject,"US");
@@ -778,6 +1817,10 @@ int main(int argc, char **argv)
    SharkSslCertDN_setOrganization(&subject,"Real Time Logic");
    SharkSslCertDN_setEmailAddress(&subject,"info@realtimelogic.com");
 
+   /* These are requests, not granted permissions. The issuing CA's profile
+    * decides which usages the certificate may contain; request only the
+    * capabilities a real device needs.
+    */
    keyUsage.bits =
       SHARKSSL_X509_KU_DIGITAL_SIGNATURE |
       SHARKSSL_X509_KU_NON_REPUDIATION |
@@ -816,6 +1859,9 @@ int main(int argc, char **argv)
                               &nsCertType))
    {
       printf("CSR with static ECC key succesfully created:\n\n");
+      /* csrData points into buf, owned by this function. Print or sign the
+       * request before reconstructing asn for another request or key.
+       */
       csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
       printOutCSR(csrData, csrDataLen);
 
@@ -826,7 +1872,6 @@ int main(int argc, char **argv)
        * SHARKSSL_HASHID_SHA512
        */
       signCSR("ECS-EC", csrData, csrDataLen, sharkSslECCertCA_RTL, privKeyECC, SHARKSSL_HASHID_SHA256); 
-      signCSR("SELFS-EC", csrData, csrDataLen, NULL, privKeyECC, SHARKSSL_HASHID_SHA256); 
       #endif
    }
    else
@@ -868,7 +1913,6 @@ int main(int argc, char **argv)
        * SHARKSSL_HASHID_SHA512
        */
       signCSR("ECS-ECB", csrData, csrDataLen, sharkSslECCertCA_RTL, privKeyECC, SHARKSSL_HASHID_SHA256); 
-      signCSR("SELFS-ECB", csrData, csrDataLen, NULL, privKeyECC, SHARKSSL_HASHID_SHA256); 
       #endif
    }
    else
@@ -914,7 +1958,6 @@ int main(int argc, char **argv)
 
       #if SHARKSSL_ENABLE_CSR_SIGNING
       signCSR("ECD-EC", csrData, csrDataLen, sharkSslECCertCA_RTL, privKeyECC, SHARKSSL_HASHID_SHA256); 
-      signCSR("SELFD-EC", csrData, csrDataLen, NULL, privKeyECC, SHARKSSL_HASHID_SHA256); 
       #endif
    }
    else
@@ -959,7 +2002,6 @@ int main(int argc, char **argv)
        * SHARKSSL_HASHID_SHA512
        */
       signCSR("RSAS-RSA", csrData, csrDataLen, sharkSslRSACertCA_RTL, privKeyRSA, SHARKSSL_HASHID_SHA256); 
-      signCSR("SELFS-RSA", csrData, csrDataLen, NULL, privKeyRSA, SHARKSSL_HASHID_SHA256); 
       #endif
    }
    else
@@ -1004,7 +2046,6 @@ int main(int argc, char **argv)
 
       #if SHARKSSL_ENABLE_CSR_SIGNING
       signCSR("RSAD-RSA", csrData, csrDataLen, sharkSslRSACertCA_RTL, privKeyRSA, SHARKSSL_HASHID_SHA256); 
-      signCSR("SELFD-RSA", csrData, csrDataLen, NULL, privKeyRSA, SHARKSSL_HASHID_SHA256); 
       #endif
    }
    else

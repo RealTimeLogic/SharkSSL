@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id$
+ *   $Id: led-host-sim.ch 7050 2026-12-01 19:13:16Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2021 - 2026
  *
@@ -33,13 +33,15 @@
  ****************************************************************************
  */
 
- 
 /*
-
-Implements a simulated host environment for the functions in ledctrl.h
-See this header file for detailed explanation.
-
+ * Shared host implementation of the device callbacks declared in ledctrl.h.
+ * Learn the boundary between protocol code and LED state, buttons,
+ * temperature and device identity. Include this support file from a host
+ * example; it is not a standalone program. Replace it with board drivers on a
+ * device. Shared static state and console access need synchronization when
+ * used by multiple workers.
  */
+
 
 #ifdef _WIN32
 // For calculating unique ID
@@ -55,10 +57,11 @@ See this header file for detailed explanation.
  */
 #define KEY_UP_ARROW 1000
 #define KEY_DOWN_ARROW 1001
-static int currentTemperature=200; /* simulated value */
+static int currentTemperature=200; /* tenths of a degree Celsius: 20.0 C */
 
-/* Replace with a function that prints to a console or create a stub
- * that does nothing.
+/*
+ * Route example and socket-library diagnostics to the host console. A device
+ * port can replace this output hook with its serial console or logging API.
  */
 void
 _xprintf(const char* fmt, ...)
@@ -70,8 +73,9 @@ _xprintf(const char* fmt, ...)
 }
 
 
-/* Not needed on host with printf support. This function is designed for
- * embedded systems without console.
+/*
+ * Accept the device status callback without hardware action on a host. A
+ * board can map the same states to status LEDs or another visible indicator.
  */
 void setProgramStatus(ProgramStatus s)
 {
@@ -115,6 +119,11 @@ static const LedInfo ledInfo[] = {
    }
 };
 
+/*
+ * Return the static LED-description table and its entry count. The caller
+ * borrows this table to build browser controls; it must not free the table or
+ * its strings.
+ */
 const LedInfo*
 getLedInfo(int* len)
 {
@@ -126,32 +135,28 @@ getLedInfo(int* len)
  */
 static int leds[sizeof(ledInfo)/sizeof(ledInfo[1])];
 
-/* Returns the LED on/off state for led with ID 'ledId'. The 'ledId'
-   is the 'handle' sent by the UI.
-   See function setLed below for details on the 'leds' array.
+/*
+ * Return the simulated on/off value for a valid one-based LED ID. The
+ * assertion documents the caller's range obligation; shared access must be
+ * synchronized in a concurrent port.
  */
 int
 getLedState(int ledId)
 {
-   baAssert(ledId >= 1 && ledId <= sizeof(ledInfo)/sizeof(ledInfo[1]));
+   baAssert(ledId >= 1 && ledId <= (int)(sizeof(ledInfo)/sizeof(ledInfo[0])));
    return leds[ledId-1];
 } 
 
 
-/* Command sent by UI client to turn LED with ID on or off.
-   This function must set the LED to on if 'on' is TRUE and off if
-   'on' is FALSE.  The parameter 'LedId' is the value of the field
-   'id' in the corresponding 'LedInfo' structure.  Code might be
-   required to match the 'id' value to the physical LED and entry in
-   the LED array.  In this example, 'id' field is numbered from 1
-   through 4, with 'id' 1 referring to the first entry in the array of
-   LedInfo structures. The expression (LedId - 1), results in the
-   correct index.
-*/
+/*
+ * Update one simulated LED and print its new state. Return zero for a valid
+ * ID or -1 otherwise. A device port replaces this storage update with its
+ * driver call and any required synchronization.
+ */
 int
 setLed(int ledId, int on)
 {
-   if(ledId >= 1 && ledId <= sizeof(ledInfo)/sizeof(ledInfo[1]))
+   if(ledId >= 1 && ledId <= (int)(sizeof(ledInfo)/sizeof(ledInfo[0])))
    {
       printf("Set LED %d %s\n", ledId, on ? "on" : "off");
       leds[ledId-1] = on;
@@ -172,6 +177,11 @@ setLed(int ledId, int on)
 #include <conio.h>
 #define xkbhit _kbhit
 
+/*
+ * Read a Windows console key and translate supported arrow-key sequences to
+ * the simulator's constants. This lets the same event handler control LEDs
+ * and simulated temperature.
+ */
 static int
 xgetch()
 {
@@ -213,6 +223,11 @@ xgetch()
 /* For backward comp. */
 #define setConioTerminalMode()
 
+/*
+ * Poll standard input without waiting for a complete line. Temporarily
+ * changing terminal mode lets the network loop notice individual keys, then
+ * restores the terminal settings.
+ */
 static int
 xkbhit()
 {
@@ -234,6 +249,11 @@ xkbhit()
 }
 
 
+/*
+ * Read a POSIX console key and translate supported escape sequences to arrow-
+ * key constants. Ctrl-C exits the host demo; this console adapter is replaced
+ * by board input callbacks on a device.
+ */
 static int
 xgetch()
 {
@@ -259,6 +279,10 @@ xgetch()
    return c;
 }
 
+/*
+ * Print a host setup error and terminate the program. Continuing without a
+ * usable device identifier would make the messaging demonstration misleading.
+ */
 static void
 die(const char* fmt, ...)
 {
@@ -270,9 +294,15 @@ die(const char* fmt, ...)
    exit(1);
 }
 
+/*
+ * Find a host interface MAC address for the demonstration client identifier.
+ * This host-specific discovery code exits through die() if it cannot obtain
+ * an address; a device port should supply its own stable ID.
+ */
 static void
 getMacAddr(char macaddr[6], const char* ifname)
 {
+   (void)ifname;
 #if defined(HAVE_SIOCGIFHWADDR)
    char buf[8192] = {0};
    struct ifconf ifc = {0};
@@ -353,11 +383,12 @@ getMacAddr(char macaddr[6], const char* ifname)
 /* Endif UNIX/Linux specific code */
 
 
-/* Optional function that can be used to turn an LED on/off from the
-   device by using buttons. The function must return TRUE if a button
-   was pressed, otherwise FALSE must be returned. The LED state on/off
-   information is managed by the online web service. 
-*/
+/*
+ * Poll for a simulated device-button event, returning 1 with ledId/on set or
+ * 0 when no LED event is ready. This function reports a request; the
+ * application decides when to apply and publish it. Arrow keys change the
+ * simulated temperature instead.
+ */
 int
 setLedFromDevice(int* ledId, int* on)
 {
@@ -426,25 +457,39 @@ setLedFromDevice(int* ledId, int* on)
 }
 
 
+/*
+ * Return the simulated temperature in tenths of a degree Celsius. Keeping a
+ * scaled integer avoids floating-point formatting in the device-message
+ * examples.
+ */
 int getTemp(void)
 {
    return currentTemperature;
 }
 
 
+/*
+ * Build and return the simulated device display name in static storage. The
+ * next call overwrites the same buffer; callers borrow it and concurrent use
+ * needs serialization.
+ */
 const char* getDevName(void)
 {
    static char devInfo[100];
-   char* ptr;
    strcpy(devInfo,"Simulated Device: ");
-#ifndef NO_MAIN
-   ptr = devInfo + strlen(devInfo);
-   gethostname(ptr, 100 - (ptr - devInfo));
-#endif
+   {
+      char* ptr = devInfo + strlen(devInfo);
+      gethostname(ptr, (int)(sizeof(devInfo) - (size_t)(ptr - devInfo)));
+      devInfo[sizeof(devInfo)-1] = 0;
+   }
    return devInfo;
 }
 
 
+/*
+ * Display the identifier bytes so the developer can recognize this simulated
+ * device. The byte count controls printing; the ID is not a C string.
+ */
 static void printUniqueID(const char* uuid, int uuidLen)
 {
    int i;
@@ -454,7 +499,11 @@ static void printUniqueID(const char* uuid, int uuidLen)
    printf("\n");
 }
 
-/* Use MAC address as unqique SMQ device ID.
+/*
+ * Return the host identifier bytes through id and their length as the result.
+ * The storage is static and borrowed. Windows derives eight bytes from a
+ * UUID; the POSIX path obtains six MAC-address bytes. A product must supply
+ * an appropriately unique device ID.
  */
 int getUniqueId(const char** id)
 {

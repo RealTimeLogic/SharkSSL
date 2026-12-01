@@ -188,12 +188,23 @@ resolv_conf(u16_t *dnsserver)
 }
 
 ------------------------
-Optimizing SharkSSL for minimum size:
+Configuring SharkSSL memory use:
 ------------------------
 
-You probably have severe memory limitations if you use uIP. The
-following macro makes the SharkSSL code base less than 20Kb.
+Select the algorithms and features your application needs. Program
+storage (flash or ROM) holds the compiled code and embedded certificate
+data. RAM (working memory) is needed for active connections, TLS buffers,
+certificate handling, and temporary calculations during a handshake.
+The amount required depends on your platform and configuration, including
+whether you enable post-quantum cryptography.
 
-SHARKSSL_TINY
+Measure program size and peak RAM use on your target device with the
+certificates and number of simultaneous connections your product will
+use. Include connection handshakes, normal data transfers, and the memory
+used by uIP and your application.
 
-See the user config file inc/SharkSSL_opts.h for details.
+Configure the required features in inc/SharkSSL_opts.h. Leave
+SHARKSSL_TINY undefined for production TLS: that preset disables security
+checks. Follow the sizing guide to reduce memory use while preserving
+peer identity checks and compatibility:
+https://realtimelogic.com/ba/doc/en/C/shark/minimalbuild.html

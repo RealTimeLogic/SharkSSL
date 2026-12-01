@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslSCMgr.h 5904 2026-09-01 07:23:35Z gianluca $
+ *   $Id: SharkSslSCMgr.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,8 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
- *               http://www.sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 #ifndef _SharkSslSCMgr_h
 #define _SharkSslSCMgr_h
@@ -43,7 +41,7 @@
 
 #ifndef SHARKSSL_API
 #define SHARKSSL_API
-#else  /* Barracuda */
+#else  /* host integration */
 #define SHARKSSL_BA 1
 #endif 
 
@@ -96,11 +94,14 @@ extern "C" {
 SHARKSSL_API void SharkSslSCMgr_constructor(
    SharkSslSCMgr* o, SharkSsl* ssl, U32 maxTime);
 
-/** Resume a session. The returned value is a handle and should not be
-    modified by the client. The method returns NULL if no session could
-    be resumed. The method must be called just after
-    SharkSslCon_isHandshakeComplete() returns true.
-*/
+/**
+ * Resume a session before starting the handshake. The returned handle
+ * must not be modified by the caller; NULL means no session was found.
+ * The host key must identify the same server name supplied as SNI in the
+ * new ClientHello, when SNI is used. Store only sessions whose original
+ * server certificate was authenticated for that name; this manager does
+ * not verify certificates.
+ */
 SHARKSSL_API SharkSslSCMgrNode* SharkSslSCMgr_get(
    SharkSslSCMgr* o,SharkSslCon* scon,const char* host,U16 port);
 
@@ -116,16 +117,18 @@ SHARKSSL_API SharkSslSCMgrNode* SharkSslSCMgr_get(
 SHARKSSL_API int SharkSslSCMgr_replace(
    SharkSslSCMgr* o, SharkSslSCMgrNode* n, SharkSslCon* scon);
 
-/** Save the session when #SharkSslSCMgr_get returns NULL. It is an
-    error calling this method if #SharkSslSCMgr_get returns a
-    handle. The method should be called when closing the connection
-    and just before terminating the SharkSslCon object.
-
-    \param o an initialized SharkSslSCMgrNode object
-    \param scon a valid SharkSslCon object.
-    \param host the server's domain name
-    \param port the server's port number e.g. 443
-    \return 0 if session was saved, otherwise -1 is returned.
+/**
+ * Save the session when #SharkSslSCMgr_get returns NULL. It is an
+ * error calling this method if #SharkSslSCMgr_get returns a
+ * handle. The method should be called when closing the connection
+ * and just before terminating the SharkSslCon object. For TLS 1.3, save
+ * it only after authenticating the server certificate for host.
+ *
+ * \param o an initialized SharkSslSCMgrNode object
+ * \param scon a valid SharkSslCon object.
+ * \param host the server's domain name
+ * \param port the server's port number e.g. 443
+ * \return 0 if session was saved, otherwise -1 is returned.
  */
 SHARKSSL_API int SharkSslSCMgr_save(
    SharkSslSCMgr* o, SharkSslCon* scon, const char* host, U16 port);

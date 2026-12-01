@@ -6,35 +6,44 @@
  * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
  *                                                       /____/
  *
- *                  SMTP example program
+ *                 SMTP example program
  ****************************************************************************
+ *   PROGRAM MODULE
  *
- *   $Id: SMTP-example.c 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: SMTP-example.c 7050 2026-12-01 19:13:16Z wini $
  *
- *   COPYRIGHT:  Real Time Logic, 2013 - 2026
+ *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
- *                                                                        
+ *
  *   This Copyright notice may not be removed or modified without prior
  *   written consent of Real Time Logic LLC.
- *                                                                         
+ *
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
+ *               https://realtimelogic.com
  ****************************************************************************
  */
 
 
 
+/*
+ * Send a notification through an SMTP server using the C interface.
+ * This example teaches TLS-mode selection, message construction, commit/error
+ * handling and cleanup. Configure your own account and all recipients before
+ * running it. See doc/email.md in the parent examples directory for the guide.
+ */
+
 #include "SMTP.h"
+#include "ExampleRng.h"
 
 /* List of trusted root certificates: See sharkSslCAList in SharkSsl
  * constructor below.
@@ -45,9 +54,9 @@
 
 static char* emailAddress;
 
-/* Function used by selib.
- * Replace with function that prints to a console or create a stub
- * that does nothing.
+/*
+ * Route example and socket-library diagnostics to the host console. A device
+ * port can replace this output hook with its serial console or logging API.
  */
 void _xprintf(const char* fmt, ...)
 {
@@ -60,6 +69,11 @@ void _xprintf(const char* fmt, ...)
 extern char* emailAddress;
 #endif
 
+/*
+ * Translate an SMTP error number into its symbolic name for diagnostics. This
+ * distinguishes transport, certificate, authentication and message-delivery
+ * failures.
+ */
 static const char* ecode2Msg(int ecode)
 {
    switch(ecode)
@@ -78,15 +92,28 @@ static const char* ecode2Msg(int ecode)
       case SMTP_ErrAuth: return "SMTP_ErrAuth";
       case SMTP_ErrSslCon: return "SMTP_ErrSslCon";
       case SMTP_ErrCertNotTrusted: return "SMTP_ErrCertNotTrusted";
+      case SMTP_ErrRng: return "SMTP_ErrRng";
    }
    return "OK";
 }
 
 
+/*
+ * Configure TLS and the C SMTP object, write a message, commit it and destroy
+ * the SMTP object. Configure the account and every recipient before running;
+ * SMTP acceptance and delivery to the final mailbox are separate outcomes.
+ */
 void mainTask(SeCtx* ctx)
 {
    static SharkSsl sharkSsl;
    static SMTP smtp;
+
+   /* Demonstration only. Replace with platform entropy in a product. */
+   if (sharkssl_exampleSeed())
+   {
+      xprintf(("Cannot initialize example RNG.\n"));
+      return;
+   }
 
    if(!emailAddress)
    {
@@ -104,7 +131,6 @@ void mainTask(SeCtx* ctx)
    SharkSsl_setCAList(&sharkSsl, sharkSslCAList); /* Ref-CA */
 
 
-#error Remove this line and insert your SMTP credentials. See examples below.
 
 
 #if 0
@@ -122,9 +148,7 @@ void mainTask(SeCtx* ctx)
       0, //const char* clientDomainName,
       "smtp.gmail.com", //const char* serverDomainName
       ctx);
-#endif
-
-#if 0
+#elif 0
    SMTP_constructor(
       &smtp,
       "XXXXXXXXX@hotmail.com", //const char* from,
@@ -139,6 +163,10 @@ void mainTask(SeCtx* ctx)
       0, //const char* clientDomainName,
       "smtp.live.com", //const char* serverDomainName
       ctx);
+#else
+   xprintf(("Configure an SMTP account in examples/SMTP-example.c before sending.\n"));
+   SharkSsl_destructor(&sharkSsl);
+   return;
 #endif
 
    if(SMTP_getEcode(&smtp) == SMTP_NoError)
@@ -176,6 +204,9 @@ void mainTask(SeCtx* ctx)
                   "Two roads diverged in a wood, and I,\n"
                   "I took the one less traveled by,\n"
                   "And that has made all the difference.\n");
+   /* Writing the body does not complete the SMTP transaction. Commit sends
+    * the end-of-message marker and checks whether the server accepted it.
+    */
    if( !SMTP_commit(&smtp) )
       xprintf(("Email sent\n")); //Success.
    else
@@ -194,6 +225,11 @@ void mainTask(SeCtx* ctx)
 }
 
 #if HOST_PLATFORM && !defined(NO_MAIN)
+/*
+ * Read the recipient address from the command line, initialize host
+ * networking and call mainTask. Requiring an argument makes the primary
+ * recipient explicit.
+ */
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
@@ -213,4 +249,3 @@ int main(int argc, char **argv)
    return 0;
 }
 #endif
-

@@ -8,18 +8,18 @@
  *
  *                 SharkSSL Embedded SSL/TLS Stack
  ****************************************************************************
- *			      HEADER
+ *   PROGRAM MODULE
  *
- *   $Id: MSLib.h 6042 2026-09-17 05:36:34Z wini $
+ *   $Id: MSLib.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,11 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
- *  
+ */
+
+/*
  *  Minnow Server: SharkSSL WebSocket Server
  */
 
@@ -102,6 +103,9 @@ struct MST;
 
 /** Socket write error */
 #define MS_ERR_WRITE                 -18
+
+/** Computing Sec-WebSocket-Accept failed before the upgrade response. */
+#define MS_ERR_WEBSOCKET_HASH        -19
 
 /** Encrypted ZIP file not supported by ZipFileSystem */
 #define MS_ERR_ENCRYPTED_ZIP         -30
@@ -268,20 +272,17 @@ U8* MST_getSendBufPtr(MST* o);
  */
 U16 MST_getSendBufSize(MST* o);
 
-/** Write data to a secure layer or non secure (standard socket) layer.
-    \param o MST instance
-    \param buf create a pointer (U8* ptr) and pass in the pointer's
-    address when calling this function. The pointer is set to the
-    receive buffer when the functiion returns.
-    \param timeout in milliseconds
+/** Read data to a secure layer or non secure (standard socket) layer.
+    \param o MST *; required initialized Minnow transport with a live socket and configured receive/send buffers or TLS connection.
+    \param buf U8 **; required output pointer to borrowed received bytes, valid until the next operation reuses the receive/TLS buffer.
+    \param timeout U32; wait in milliseconds, or INFINITE_TMO.
 */ 
 int MST_read(MST* o,U8 **buf,U32 timeout);
 
 /** Write data to a secure layer or non secure (standard socket) layer.
-    \param o MST instance
-    \param buf the data to send or NULL if data to send was saved to the
-    return value from MST_getSendBufPtr.
-    \param len 'buf' length
+    \param o MST *; required initialized Minnow transport with a live socket and configured receive/send buffers or TLS connection.
+    \param buf U8 *; input bytes borrowed for this call, or NULL for data already in the send buffer.
+    \param len int; nonnegative byte count. NULL input must fit MST_getSendBufSize; secure copy-mode input is limited to 65535 bytes.
 */ 
 int MST_write(MST* o,U8* buf, int len);
 

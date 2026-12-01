@@ -6,29 +6,30 @@
  * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
  *                                                       /____/
  *
- *                  SMTP example program
+ *                 SMTP example program
  ****************************************************************************
+ *   PROGRAM MODULE
  *
- *   $Id: SMTP.c 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: SMTP.c 7039 2026-11-30 20:47:43Z wini $
  *
- *   COPYRIGHT:  Real Time Logic, 2013 - 2026
+ *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
- *                                                                        
+ *
  *   This Copyright notice may not be removed or modified without prior
  *   written consent of Real Time Logic LLC.
- *                                                                         
+ *
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
+ *               https://realtimelogic.com
  ****************************************************************************
  */
 
@@ -40,7 +41,6 @@
 
 #include "SMTP.h"
 #include <ctype.h>
-#include <stddef.h>
 #if SHARKSSL_ENABLE_CLONE_CERTINFO
 #include <SharkSslEx.h>
 #endif
@@ -225,7 +225,6 @@ SMTP_constructor(SMTP* o,
          o->eCode = SMTP_ErrSslCon;
          return;
       }
-      sharkssl_entropy((ptrdiff_t)o->sharkSslCon + baGetUnixTime());
       if(!startTLS)
       {
          if(SMTP_sslHandshake(o))
@@ -560,7 +559,7 @@ SMTP_sendData(SMTP* o, const char* data, int len)
 {
    if( ( o->isSecure ?
          seSec_write(o->sharkSslCon, &o->sock, (U8*)data, len) :
-         se_send(&o->sock, data, len)
+         se_sendAll(&o->sock, data, len)
        ) == len)
    {
       return 0;

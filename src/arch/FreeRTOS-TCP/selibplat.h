@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: selibplat.h 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: selibplat.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2018 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,26 +29,30 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://realtimelogic.com
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 
 #include "FreeRTOS_IP.h"
 #include "FreeRTOS_Sockets.h"
 
-#if !defined(B_LITTLE_ENDIAN) || defined(B_BIG_ENDIAN)
-#if ipconfigBYTE_ORDER == pdFREERTOS_BIG_ENDIAN
-#define B_BIG_ENDIAN
+#if !defined(ipconfigBYTE_ORDER) || !defined(pdFREERTOS_BIG_ENDIAN) || !defined(pdFREERTOS_LITTLE_ENDIAN)
+#error Missing FreeRTOS TCP byte-order declaration
+#elif ipconfigBYTE_ORDER == pdFREERTOS_BIG_ENDIAN
+#define SHARKSSL_FREERTOS_BYTE_ORDER BA_BYTE_ORDER_BIG_ENDIAN
+#elif ipconfigBYTE_ORDER == pdFREERTOS_LITTLE_ENDIAN
+#define SHARKSSL_FREERTOS_BYTE_ORDER BA_BYTE_ORDER_LITTLE_ENDIAN
 #else
-#define B_LITTLE_ENDIAN
+#error Unsupported FreeRTOS TCP byte order
 #endif
+#if BA_BYTE_ORDER != SHARKSSL_FREERTOS_BYTE_ORDER
+#error BA_BYTE_ORDER disagrees with ipconfigBYTE_ORDER
 #endif
 
 #define NO_BSD_SOCK
 
 #define SOCKET Socket_t
+#define SOCKET_constructor(o, ctx) ((void)(ctx), (*(o) = FREERTOS_INVALID_SOCKET))
 
 
 #ifdef SELIB_C
@@ -126,6 +130,7 @@ int se_connect(SOCKET* sock, const char* address, uint16_t port)
       FREERTOS_AF_INET,FREERTOS_SOCK_STREAM,FREERTOS_IPPROTO_TCP);
    if( ! *sock )
    {
+      *sock = FREERTOS_INVALID_SOCKET;
       return -1;
    }
    if(*sock == FREERTOS_INVALID_SOCKET)

@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 5990 2026-09-12 08:22:21Z gianluca $
+ *   $Id: TargConfig.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,8 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
- *               http://www.sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 #ifndef _SharkSsl_TargConfig_h
 #define _SharkSsl_TargConfig_h
@@ -55,11 +53,6 @@
 #define baAssert(x)
 #endif
 
-/* x86, remove if different architecture */
-#ifndef B_LITTLE_ENDIAN
-#define B_LITTLE_ENDIAN
-#endif
-#define SHARKSSL_BIGINT_WORDSIZE     32
 #define SHARKSSL_UNALIGNED_ACCESS    1
 
 
@@ -127,5 +120,15 @@ typedef struct ThreadMutexBase
 #define FALSE 0
 #endif
 
+
+/* Supply the port default, then load application options and validate the
+ * final selection. The endian header defines the symbolic constants. */
+#ifndef BA_BYTE_ORDER
+#define BA_BYTE_ORDER BA_BYTE_ORDER_LITTLE_ENDIAN
+#endif
+#include "SharkSslConfigEndian.h"
+#if BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN
+#error BA_BYTE_ORDER disagrees with Windows
+#endif
 
 #endif  /* _SharkSsl_TargConfig_h */

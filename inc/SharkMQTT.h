@@ -5,22 +5,21 @@
  *  / _, _/  __/ /_/ / / / / / / / / / / /  __/ /___/ /_/ / /_/ / / /__
  * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
  *                                                       /____/
+ *
+ *                 SharkSSL Embedded SSL/TLS Stack
  ****************************************************************************
- *            HEADER
+ *   PROGRAM MODULE
  *
- *   This file is part of SharkMQTT:
- *             https://realtimelogic.com/products/sharkmqtt/
+ *   $Id: SharkMQTT.h 7039 2026-11-30 20:47:43Z wini $
  *
- *   $Id: SharkMQTT.h 5853 2026-08-17 09:48:31Z gianluca $
- *
- *   COPYRIGHT:  Real Time Logic, 2015 - 2026
+ *   COPYRIGHT:  Real Time Logic LLC, 2015 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -30,7 +29,13 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
+ *               https://realtimelogic.com
+ ****************************************************************************
+ */
+
+/*
+ *   This file is part of SharkMQTT:
+ *   https://realtimelogic.com/products/sharkmqtt/
  */
 
 #ifndef _SharkMQTT_h
@@ -39,6 +44,9 @@
 #include <selib.h>
 #include <DoubleList.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 
 typedef enum
@@ -116,6 +124,9 @@ typedef struct
  * this flag set.
  */
 #define SMQTTE_SERVERNOTTRUSTED -10008
+
+/** A pending QoS operation could not be stored. */
+#define SMQTTE_NOMEM            -10009
 
 
 /** @} */ /* end SharkMQTTErrorCodes */
@@ -220,6 +231,8 @@ typedef struct
    U8* overflowPtr; /* Set if: consumed more data from stream than frame len */ 
    int overflowLen; /* overflowPtr len is used internally in wsRawRead */
    int messageHeaderIx; /* Cursor used when reading recPackHeader from socket */
+   int packetHeaderLen; /* Fixed header length while collecting packet fields */
+   U8 packetFieldsPending; /* Header fields retained across receive timeouts */
 
    /** Timeout in milliseconds to wait in functions waiting for server
        data
@@ -350,7 +363,8 @@ int SharkMQTT_connect(SharkMQTT* o, SharkSslCon* scon,
     handshaking has completed.
     \param packetId optional packet ID. The packetId can be matched
     when #SharkMQ_getMessage returns #SMQTT_SUBACK.
-    \returns zero on success and a negative value on socket error.
+    \returns zero on success or a negative error, including #SMQTTE_NOMEM
+    if the pending request cannot be stored. No request is sent in that case.
  */
 int SharkMQTT_subscribe(SharkMQTT* o, const char* topic, U8 qos, U16* packetId);
 
@@ -364,13 +378,17 @@ int SharkMQTT_subscribe(SharkMQTT* o, const char* topic, U8 qos, U16* packetId);
     \param topic the topic name to unsubscribe from.
     \param packetId optional packet ID. The packetId can be matched
     when #SharkMQ_getMessage returns #SMQTT_UNSUBACK.
-    \returns zero on success and a negative value on socket error.
+    \returns zero on success or a negative error, including #SMQTTE_NOMEM
+    if the pending request cannot be stored. No request is sent in that case.
  */
 int SharkMQTT_unsubscribe(SharkMQTT* o, const char* topic, U16* packetId);
 
 
 /** Prepare a zero copy publish by fetching the SharkSSL send buffer
     pointer and offset the pointer to the MQTT message payload.
+    This call may send a TLS 1.3 AES-GCM KeyUpdate before returning
+    the payload buffer. Fill the payload and call
+    #SharkMQTT_publish before using the connection for other I/O.
     \param o SharkMQTT instance
     \param topic must match topic passed into function #SharkMQTT_publish
     \param qos must also match
@@ -379,15 +397,20 @@ int SharkMQTT_unsubscribe(SharkMQTT* o, const char* topic, U16* packetId);
     function. The length is the SharkSSL buffer's out buffer size -
     the MQTT header size.
 
-    \returns a pointer to where you can copy the message.
+    \returns a pointer to the payload, or NULL with maxMsgLen set to zero
+    if the topic/header does not fit, the client is not connected, or the
+    TLS key update fails.
 
     Example:
 
     \code
     int maxMsgLen;
     U8* buf = SharkMQTT_zeroCopyPub(mqtt, "/message/", 1, &maxMsgLen);
-    strcpy(buf, "Hello World")
-    SharkMQTT_publish(mqtt, "/message/", NULL, strlen(buf), FALSE, 1);
+    if(buf && maxMsgLen >= 11)
+    {
+       memcpy(buf, "Hello World", 11);
+       SharkMQTT_publish(mqtt, "/message/", NULL, 11, FALSE, 1);
+    }
     \endcode
 
     Notice that the message pointer is set to NULL when calling
@@ -424,7 +447,8 @@ U8* SharkMQTT_zeroCopyPub(
    dynamically allocate and keep messages with QOS 1 and 2 until the
    broker QOS handshaking has completed.
 
-   \returns zero on success and a negative value on socket error.
+   \returns zero on success or a negative error. For QoS 1 or 2,
+   #SMQTTE_NOMEM means the pending message could not be stored and was not sent.
    \sa SharkMQTT_pub0
  */
 int SharkMQTT_publish(SharkMQTT* o, const char* topic,
@@ -518,5 +542,9 @@ int SharkMQTT_getMessage(SharkMQTT* o, U8** msg);
 void SharkMQTT_disconnect(SharkMQTT* o);
 
 /** @} */ /* end group MQTTLib */
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

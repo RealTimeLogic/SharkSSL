@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: Chat-MQTT.c 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: Chat-MQTT.c 7050 2026-12-01 19:13:16Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2015 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -31,53 +31,16 @@
  *
  *               https://realtimelogic.com
  ****************************************************************************
- 
- SharkMQTT Chat Example Program
+ */
 
-The example program is designed for console mode and can run on
-HLOS such as Windows and Linux.
+/*
+ * Exchange console messages through an MQTT publish/subscribe broker.
+ * Learn unique client IDs, topic subscriptions, Last Will messages, zero-copy
+ * publication and reconnect cleanup. Configure the broker, trust anchors and
+ * credentials for your deployment.
+ * Build and two-client walkthrough: examples/doc/mqtt-chat.md.
+ */
 
-The chat example can operate in two modes:
-
-* Mode 1 (the default): connects to broker.emqx.io
-* Mode 2 (when LOCALHOST_TEST is defined): connects to a broker
-  running on the same computer as the client -- i.e. connect to localhost.
-
-Mode 1: The client connects to the public broker: broker.emqx.io.
-Details: https://mntolia.com/10-free-public-private-mqtt-brokers-for-testing-prototyping/
-
-Mode 2: The client connects to a broker running on localhost. You must
-setup a broker on your own computer such as the Mosquitto broker. We
-suggest that you download the example bundle from
-https://realtimelogic.com/products/sharkmqtt/ and use the
-pre-configured Mosquitto broker. The broker is configured for ECC (not
-RSA) certificates. The broker is also configured such that a X.509
-certificate is required from all clients connecting to the broker. In
-other words, this example program shows how to use dual X.509
-certificate authentication.
-
-
-*** MQTT unique ID:
-The MAC address is used for providing a unique ID. Starting a second
-chat instance on the same computer makes the broker close the
-connection to the first instance. However, the chat example is
-designed to reconnect automatically, thus you will get an endless loop
-of connect/disconnect between the two chat programs. You can run
-multiple chat programs on separate computers or you can provide a one
-character unique ID for each chat client started. For example, to
-start two chat examples on the same computer with unique IDs, open a
-console Window and start the examples as follows:
-
-Windows:
-  chat-SharkMQTT 1
-  chat-SharkMQTT 2
-
-Linux:
-  chat-SharkMQTT eth0 1
-  chat-SharkMQTT eth0 2
-*/
-
-/* MQTT broker and port number */
 #ifdef LOCALHOST_TEST
 #define MQTT_BROKER "localhost"
 #define MQTT_BROKER_PORT 1883
@@ -92,6 +55,7 @@ Linux:
 #endif
 
 #include "SharkMQTT.h"
+#include "ExampleRng.h"
 #include <stdio.h>
 #include <stddef.h>
 
@@ -135,6 +99,11 @@ https://realtimelogic.com/blog/2013/10/Certificate-Management-for-Embedded-Syste
 #endif
 
 
+/*
+ * Append the two hexadecimal digits for one identifier byte and return the
+ * next output position. The caller supplies space and appends the final
+ * string terminator.
+ */
 static char*
 bin2Hex(char* out, const U8 in) 
 {
@@ -146,6 +115,10 @@ bin2Hex(char* out, const U8 in)
    return out+2;
 }
 
+/*
+ * Print the received payload using its byte count. MQTT payloads are not
+ * necessarily null-terminated strings.
+ */
 static void
 printMsg(const U8* msg, int len)
 {
@@ -180,7 +153,9 @@ printMsg(const U8* msg, int len)
 
 #include <stdio.h>
 
-/* Macro xprintf redirects to this function.
+/*
+ * Route example and socket-library diagnostics to the host console. A device
+ * port can replace this output hook with its serial console or logging API.
  */
 void
 _xprintf(const char* fmt, ...)
@@ -210,7 +185,11 @@ _xprintf(const char* fmt, ...)
 
 #define pause() sleep(2)
 
-/* UNIX kbhit and getch simulation */
+/*
+ * Poll standard input without waiting for a complete line. Temporarily
+ * changing terminal mode lets the network loop notice individual keys, then
+ * restores the terminal settings.
+ */
 static int
 xkbhit()
 {
@@ -231,6 +210,11 @@ xkbhit()
    return set;
 }
 
+/*
+ * Read one console character after the input-ready check. On this POSIX path,
+ * Ctrl-C exits the host program; negative read errors pass back to the
+ * caller.
+ */
 static int xgetch()
 {
    int r;
@@ -243,6 +227,10 @@ static int xgetch()
 }
  
 
+/*
+ * Print a host setup error and terminate the program. Continuing without a
+ * usable device identifier would make the messaging demonstration misleading.
+ */
 static void
 die(const char* fmt, ...)
 {
@@ -254,6 +242,12 @@ die(const char* fmt, ...)
    exit(1);
 }
 
+/*
+ * Find a host interface MAC address for the demonstration client identifier.
+ * This host-specific discovery code exits through die() if it cannot obtain
+ * an address. The supplied implementation ignores ifname; a device port
+ * should supply its own stable ID.
+ */
 static void
 getMacAddr(U8 macaddr[6], const char* ifname)
 {
@@ -305,7 +299,10 @@ getMacAddr(U8 macaddr[6], const char* ifname)
 }
 #endif /* Endif UNIX/Linux specific code */
 
-/* Platform specific function for non blocking keyboard read.
+/*
+ * Return a pending console character, converting carriage return to newline,
+ * or zero when none is ready. Nonblocking input lets the same loop continue
+ * servicing the network.
  */
 static int pollkb(void)
 {
@@ -324,6 +321,12 @@ static int pollkb(void)
    buf must be no less than 20 bytes;
  */
 #ifndef NO_MAIN
+/*
+ * Build a hexadecimal client ID from the host identifier, including its
+ * trailing terminator. Supply at least 20 bytes as required by this helper.
+ * The caller adds a distinguishing prefix so two local chat clients can
+ * coexist.
+ */
 static void
 getClientId(char* buf,int argc, char* argv[])
 {
@@ -360,10 +363,17 @@ static char clientId[20];
 #endif
 
 /*
-  Windows: chat-SharkMQTT [id]
-  Linux: chat-SharkMQTT [network [id]]
+  Windows: Chat-MQTT [id]
+  Linux: ./Chat-MQTT [network [id]]
+  The host implementation ignores network; retain that argument slot to
+  supply id. Only the first character of id becomes the client-ID prefix.
 */
 #ifndef NO_MAIN
+/*
+ * Create the host client ID, apply the optional distinguishing character and
+ * run the chat task. A different ID for each live client prevents the broker
+ * from replacing an existing connection.
+ */
 int
 main(int argc, char* argv[])
 {
@@ -392,6 +402,11 @@ extern int pollkb(void);
 #define pause()
 
 
+/*
+ * Convert the board-provided six-byte identifier to an MQTT client-ID string.
+ * The board owns the identifier storage; this function copies its value into
+ * the example buffer.
+ */
 static void initClientId(void)
 {
    const char* id;
@@ -420,15 +435,19 @@ static void initClientId(void)
  **************************----------------------****************************
  ****************************************************************************/
 
-/* Keeps connecting until a connection is successful or until a non
-   recoverable error occurs. The function returns a SharkSslCon object
-   on success. The function returns NULL if a non recoverable error
-   occurs.
+/*
+ * Establish MQTT over TLS with credentials and a Last Will message. Retry
+ * recoverable connection failures, but stop for configuration or trust
+ * failures. Return the live TLS connection, which the caller must terminate
+ * after disconnecting MQTT, or NULL.
  */
 static SharkSslCon*
 connect2broker(SharkMQTT* mqtt, SharkSsl* ssl)
 {
    MqttCredentials cred = { MQTT_USERNAME, (const U8*)MQTT_PASSWORD, 0 };
+   /* A clean session does not retain broker subscriptions across reconnects.
+    * processLoop subscribes again after each successful connection.
+    */
    BaBool cleanSession = TRUE;
    MqttWillMsg wm;
    int canReconnect = TRUE;
@@ -550,10 +569,10 @@ connect2broker(SharkMQTT* mqtt, SharkSsl* ssl)
 }
 
 
-/** The chat example's main process loop. The function is called after
-    function connect2broker establishes a persistent MQTT
-    connection. This function does not return unless the persistent
-    MQTT connection breaks (on network error).
+/*
+ * Subscribe to chat, arrival and departure topics, then service messages and
+ * keyboard input. A short receive timeout keeps the console responsive.
+ * Return when the connection fails so mainTask can release it and reconnect.
  */
 static void
 processLoop(SharkMQTT* mqtt)
@@ -597,18 +616,30 @@ processLoop(SharkMQTT* mqtt)
                /* Check for keyboard events every 50 millisec */
                while((c=pollkb()) !=0 )
                {  /* New keyboard event */
-                  /* Using zero copy publish API */
+                  /* Build directly in the client-owned publish buffer. Publishing
+                   * with a NULL payload later sends these prepared bytes;
+                   * the application must not free this borrowed buffer.
+                  */
                   if( ! buf )
                   { /* Start of new message */
                      buf=SharkMQTT_zeroCopyPub(mqtt,"/chatmsg/",2,&maxLen);
-                     sprintf((char*)buf,"%s: ",clientId);
-                     start = ptr = buf + strlen((char*)buf);
+                     size_t prefix = strlen(clientId);
+                     if(!buf || prefix + 2 >= (size_t)maxLen)
+                     {
+                        xprintf(("Chat message buffer too small\n"));
+                        return;
+                     }
+                     memcpy(buf, clientId, prefix);
+                     buf[prefix++] = ':';
+                     buf[prefix++] = ' ';
+                     start = ptr = buf + prefix;
+                     maxLen -= (int)prefix;
                   }
                   *ptr++ = (U8)c;
                   putchar(c);
                   if(--maxLen == 0 || c == '\n')
                   { /* End of message; on ENTER */
-                     int simClose = strncmp("CLOSE\n", (char*)start, 6) == 0;
+                     int simClose = ptr - start == 6 && memcmp(start, "CLOSE\n", 6) == 0;
                      SharkMQTT_publish(mqtt,"/chatmsg/", 0, ptr-buf,FALSE,2);
                      if( simClose )
                      {
@@ -687,14 +718,10 @@ processLoop(SharkMQTT* mqtt)
 
 
 /*
-  The mainTask is the entry function for the chat example program. The
-  function creates a SharkSSL instance and sets the X.509 CA
-  certificate (for broker authentication) and sets the client
-  certificate for client authentication by the broker.
-
-  The function stays in a forever loop, connecting and reconnecting on
-  network errors. The loop terminates if function connect2broker
-  signals an unrecoverable error.
+ * Initialize broker trust and the optional local mutual-TLS identity, then
+ * own the connect/message/disconnect loop. Keep the MQTT workspace and TLS
+ * configuration across reconnects, but create a fresh TLS connection each
+ * time.
  */
 void
 mainTask(SeCtx* ctx)
@@ -704,6 +731,14 @@ mainTask(SeCtx* ctx)
    static SharkMQTT mqtt;
    static U8 mqttBuf[512];
    (void)ctx;
+
+   /* Demonstration only. Replace with platform entropy in a product. */
+   if (sharkssl_exampleSeed())
+   {
+      xprintf(("Cannot initialize example RNG.\n"));
+      return;
+   }
+
    initClientId();
    SharkSsl_constructor(&sharkSsl,
                         SharkSsl_Client, /* Two options: client or server */
@@ -722,8 +757,6 @@ mainTask(SeCtx* ctx)
 #endif
 #endif
 
-   /* It is very important to seed the SharkSSL RNG generator */
-   sharkssl_entropy(baGetUnixTime() ^ (ptrdiff_t)&sharkSsl);
    SharkMQTT_constructor(&mqtt, mqttBuf, sizeof(mqttBuf));
    SharkMQTT_setCtx(&mqtt, ctx);  /* Required for non RTOS env. */
    for(;;) /* Connect - reconnect loop */
@@ -734,6 +767,9 @@ mainTask(SeCtx* ctx)
          break;
       }
       processLoop(&mqtt);
+      /* Disconnect the protocol/socket before releasing the TLS connection.
+       * The next attempt creates fresh connection state.
+       */
       SharkMQTT_disconnect(&mqtt);
       SharkSsl_terminateCon(&sharkSsl, scon);
    }

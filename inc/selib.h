@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: selib.h 5995 2026-09-12 22:21:37Z gianluca $
+ *   $Id: selib.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,8 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://realtimelogic.com
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 
 #ifndef _selib_h
@@ -54,9 +52,14 @@
 /** @defgroup selib SharkSSL Socket Example Lib
     @ingroup SharkExamples
 
-The SharkSSL Socket Example Lib (selib.h/selib.c) is a basic module
-that wraps the transport agnostic SharkSSL functions for encoding and
-decoding into functions that interface to TCP/IP socket calls.
+The SharkSSL socket example library (selib) connects SharkSSL's TLS engine
+to TCP/IP sockets. Every [application protocol example library](@ref SharkSslProtocols)
+uses it for network I/O. Start with [CertCheck.c](@ref example_certcheck) to
+see a client connect, perform a TLS handshake and check a server certificate.
+
+Include \ref selib.h and compile `examples/selib.c` with the socket port for
+your platform. See [Build a protocol example](@ref shark_protocol_socket_port)
+for the include path and port source selection.
 
 ![Socket Example Lib](@ref SharkSSL-selib.svg)
 
@@ -94,16 +97,26 @@ separate file: #se_bind, #se_accept, #se_connect, #se_close,
 /** Infinite wait time option for socket read functions.
  */
 #ifndef NO_BSD_SOCK
-/** The SOCKET object/handle is an 'int' when using a BSD compatible
-    TCP/IP stack. Non BSD compatible TCP IP stacks must set the macro
-    NO_BSD_SOCK and define the SOCKET object. See the header file
-    selib.h for details.
+/** The SOCKET object/handle defaults to 'int' when using a BSD compatible
+    TCP/IP stack. A platform may define a pointer-sized SOCKET before this
+    default. Non BSD compatible TCP IP stacks must set the macro NO_BSD_SOCK
+    and define the SOCKET object. See the header file selib.h for details.
 */
+#ifndef SOCKET
 #define SOCKET int
+#endif
+#endif
+
+#ifndef INVALID_SOCKET
+#define INVALID_SOCKET ((SOCKET)-1)
 #endif
 
 #ifndef SOCKET_constructor
-#define SOCKET_constructor(o, ctx) (void)ctx,memset(o,0,sizeof(SOCKET))
+#ifdef NO_BSD_SOCK
+#define SOCKET_constructor(o, ctx) ((void)(ctx), memset((o), 0, sizeof(SOCKET)))
+#else
+#define SOCKET_constructor(o, ctx) ((void)(ctx), (*(o) = INVALID_SOCKET))
+#endif
 #endif
 
 
@@ -133,22 +146,18 @@ void printCiphersuite(U16 cipherSuite);
    Performs the initial SSL handshaking using an asymmetric cipher in
    order to establish cipher settings and a shared key for the session.
 
-   The function also validates the server's certificate and compares
-   the commonName provided in argument 3 with the common name in the
-   certificate, if commonName is provided (not NULL). The domain name
-   comparison works with the clone certificate API.   
-
-   <b>Note:</b> the function only performs basic certificate domain
-   name comparison and can only be used with server certificates that
-   does not include Subject Alternative Names (SAN Certificate). Use
-   the more advanced function #SharkSslCon_trusted for certificate
-   trust management if the server uses a SAN Certificate.
+   By default this calls SharkSslCon_trusted to report chain, expected-name,
+   and configured date checks, including supported Subject Alternative Names.
+   The optional BASIC_TRUST_CHECK example setting instead compares only the
+   subject common name and CA result; it does not implement SAN/date checks.
+   A positive handshake result is a SharkSslConTrust value, not automatic
+   application approval of the peer. Apply the required trust policy.
 
    \param s the SharkSslCon object.
    \param sock the SOCKET object.
    \param timeout in milliseconds. The timeout can be set to #INFINITE_TMO.
    \param commonName is optional and is used for certificate domain
-   name verification.
+   name verification. NULL omits the expected-name check.
 
    \return
 
@@ -171,6 +180,14 @@ void printCiphersuite(U16 cipherSuite);
 int seSec_keyUpdate(SharkSslCon *s, SOCKET *sock, U8 requestUpdate);
 #endif
 
+/**
+ * Sends the complete close_notify alert. On success the socket remains open;
+ * close it with se_close and release the TLS connection separately.
+ * An incomplete transport write closes the socket.
+ * \return Zero on success or a negative value on TLS or socket error.
+ */
+int seSec_close(SharkSslCon *s, SOCKET *sock);
+
 /** Read data from socket stream and decode the encrypted data. The
     buffer is managed by SharkSSL and the data returned is valid until
     the next SharkSSL call. This function blocks until data is
@@ -179,7 +196,7 @@ int seSec_keyUpdate(SharkSslCon *s, SOCKET *sock, U8 requestUpdate);
     \param s the SharkSslCon object.
     \param sock the SOCKET object.
     \param buf is a pointer set to the SharkSSL receive buffer offset to
-    the WebSocket payload data.
+    the decrypted TLS application data. It does not parse WebSocket framing.
     \param timeout in milliseconds. The timeout can be set to #INFINITE_TMO.
     \return The function returns the number of bytes available in
     'buf' on success. The function returns 0 on timeout and a negative
@@ -188,10 +205,26 @@ int seSec_keyUpdate(SharkSslCon *s, SOCKET *sock, U8 requestUpdate);
 
 int seSec_read(SharkSslCon *s,SOCKET* sock,U8 **buf,U32 timeout);
 
-/** Encrypts and sends encrypted data to the connected peer side.
-    \return Zero on success or a negative value on error.
+/** Encrypts and sends plaintext to the connected peer.
+    Returns maxLen only after sending all encoded records. Zero length is a
+    no-op. Invalid lengths are rejected before encryption. A TLS error or
+    incomplete transport write closes the socket and returns a negative value.
 */
 int seSec_write(SharkSslCon *s, SOCKET* sock, U8* buf, int maxLen);
+
+/** Obtain the empty TLS send buffer for a new zero-copy record. This may
+    send and acknowledge a due TLS 1.3 AES-GCM KeyUpdate on the socket.
+    Call before placing any plaintext in the buffer.
+    \param s the connected TLS session.
+    \param sock the connected transport socket.
+    \return the send buffer, or NULL on failure. On failure the caller must
+    stop using the session and close its transport.
+ */
+#if SHARKSSL_TLS_1_3 && SHARKSSL_ENABLE_KEY_UPDATE && SHARKSSL_ENABLE_AES_GCM
+U8* seSec_prepareSendBuf(SharkSslCon *s, SOCKET *sock);
+#else
+#define seSec_prepareSendBuf(s, sock) SharkSslCon_getEncBufPtr(s)
+#endif
 
 /** Initializes a SOCKET object connected to a remote host/address at
  * a given port.
@@ -228,7 +261,7 @@ int se_accept(SOCKET** listenSock, U32 timeout, SOCKET** outSock);
  */
 void se_close(SOCKET* sock);
 
-/** Returns TRUE if socket is valid (connected).
+/** Tests whether the local socket handle is valid. This does not test peer liveness.
  */
 int se_sockValid(SOCKET* sock);
 
@@ -236,10 +269,22 @@ int se_sockValid(SOCKET* sock);
  */
 S32 se_send(SOCKET* sock, const void* buf, U32 len);
 
+/** Sends all bytes on a blocking transport, continuing partial sends.
+    \param sock SOCKET *; required connected, caller-owned socket object.
+    \param buf const void *; borrowed input, required when len is nonzero.
+    \param len int; nonnegative byte count. Zero is a no-op.
+    \return int; len after complete sending, or -1 on invalid arguments or
+    transport failure. Zero progress, a negative socket result, or an invalid
+    send count closes the socket. Invalid arguments perform no I/O.
+    This helper does not wait/retry a would-block error. Use it only with the
+    blocking-send contract of the example socket ports.
+ */
+int se_sendAll(SOCKET* sock, const void* buf, int len);
+
 /** Waits for data sent by peer.
 
     \param sock the SOCKET object.
-    \param buf is the data to send.
+    \param buf writable caller-owned receive buffer of at least len bytes.
     \param len is the 'buf' length.
     \param timeout in milliseconds. The timeout can be set to #INFINITE_TMO.
     \returns the length of the data read, zero on timeout, or a

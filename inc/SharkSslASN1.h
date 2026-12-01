@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslASN1.h 3670 2015-03-28 21:25:15Z gianluca $
+ *   $Id: SharkSslASN1.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2018 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,8 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
- *               http://www.sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 #ifndef _SharkSslASN1_h
 #define _SharkSslASN1_h
@@ -43,6 +41,10 @@
 
 
 #include "SharkSslEx.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /** ASN.1-DER API
  *  http://luca.ntop.org/Teaching/Appunti/asn1.html
@@ -67,6 +69,12 @@
 #define SHARKSSL_ASN1_BMP_STRING                      0x1E
 #define SHARKSSL_ASN1_CONSTRUCTED                     0x20
 #define SHARKSSL_ASN1_CONTEXT_SPECIFIC                0x80
+#define SHARKSSL_ASN1_ALGO_ID_ED25519                 0x90
+#define SHARKSSL_ASN1_ALGO_ID_ED448                   0xA0
+#define SHARKSSL_ASN1_ALGO_ID_MLDSA65                 0xB0
+#define SHARKSSL_ASN1_ALGO_ID_MLDSA44                 0xC0
+#define SHARKSSL_ASN1_ALGO_ID_MLDSA87                 0xD0
+#define SHARKSSL_ASN1_MIN_INTEGER_TLV_LEN             3
 
 /**
  * {joint-iso-itu-t(2) ds(5) attributeType(4)
@@ -87,6 +95,8 @@
 #define SHARKSSL_OID_JIIT_DS_CERTEXT_KEYUSAGE         0x0F
 #define SHARKSSL_OID_JIIT_DS_CERTEXT_SUBJALTNAMES     0x11
 #define SHARKSSL_OID_JIIT_DS_CERTEXT_BASICCONSTRAINTS 0x13
+#define SHARKSSL_OID_JIIT_DS_CERTEXT_NAMECONSTRAINTS  0x1E
+#define SHARKSSL_OID_JIIT_DS_CERTEXT_EXTKEYUSAGE      0x25
 
 /** 
  * PKCS #10: Certificate Request tags
@@ -94,6 +104,13 @@
  *
  */
 #define SHARKSSL_CSR_TAG_ATTRIBUTES                   0x00
+
+/**
+ * RSASSA-PSS-params context-specific fields (RFC 4055)
+ */
+#define SHARKSSL_ASN1_PSS_TAG_HASH_ALGORITHM          0x00
+#define SHARKSSL_ASN1_PSS_TAG_MASK_GEN_ALGORITHM      0x01
+#define SHARKSSL_ASN1_PSS_TAG_SALT_LENGTH             0x02
 
 /**
  * X.509v3 tags
@@ -124,8 +141,10 @@
 #define SHARKSSL_X509_KU_CRL_SIGN                     0x02
 
 /**
- * Netscape certificate types
- * https://developer.mozilla.org/en-US/docs/Mozilla/Projects/NSS/nss_tech_notes/nss_tech_note3
+ * Netscape certificate type bit masks for SharkSslBitExtReq.
+ * Combine the required SSL client, SSL server, object-signing, SSL CA or
+ * object-signing CA masks with bitwise OR. These describe the Netscape
+ * certificate-type extension, separately from X.509 Key Usage.
  */
 #define SHARKSSL_X509_NS_CERT_TYPE_SSL_CLIENT         0x80
 #define SHARKSSL_X509_NS_CERT_TYPE_SSL_SERVER         0x40
@@ -182,13 +201,17 @@ extern const U8 sharkssl_oid_sha512[9];
 extern const U8 sharkssl_oid_pkcs5PBES2[9];
 extern const U8 sharkssl_oid_pkcs5PBKDF2[9];
 extern const U8 sharkssl_oid_HMACWithSHA256[8];
-#if SHARKSSL_ENABLE_AES_CBC
+#if (SHARKSSL_ENABLE_AES_CBC || SHARKSSL_PSA_CONSUMER_PKCS8_KEY_HANDLE)
 extern const U8 sharkssl_oid_aes128cbc[9];
 extern const U8 sharkssl_oid_aes256cbc[9];
 #endif
 #if (SHARKSSL_ENABLE_RSA && SHARKSSL_ENABLE_RSASSA_PSS)
 extern const U8 sharkssl_oid_rsassaPss[9];
 extern const U8 sharkssl_oid_mgf1[9];
+#endif
+#if SHARKSSL_ENABLE_EDDSA
+extern const U8 sharkssl_oid_ed25519[3];
+extern const U8 sharkssl_oid_ed448[3];
 #endif
 
 
@@ -237,8 +260,10 @@ typedef struct SharkSslASN1Create
 } SharkSslASN1Create;
 
 /**
- * https://developer.mozilla.org/en-US/docs/Mozilla/Projects/NSS/nss_tech_notes/nss_tech_note3
- * http://tools.ietf.org/html/rfc5280#section-4.2.1.12
+ * Requested one-byte extension bit mask for CSR creation.
+ * Use SHARKSSL_X509_KU_* masks for Key Usage or
+ * SHARKSSL_X509_NS_CERT_TYPE_* masks for Netscape certificate type.
+ * This is not an Extended Key Usage OID list.
  */
 typedef struct SharkSslBitExtReq
 {
@@ -301,5 +326,9 @@ SHARKSSL_API U8 SharkSslParseASN1_getCurveID(const SharkSslParseASN1 *o);
 #define SHARKSSL_EC_CURVE_ID_UNKNOWN    0
 #define SHARKSSL_EC_POINT_UNCOMPRESSED  0x04
 
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

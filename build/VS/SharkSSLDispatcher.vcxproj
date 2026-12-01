@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{88CECB0C-A618-57E7-B551-90E616A2A4D7}</ProjectGuid>
+  </PropertyGroup>
+  <Import Project="SharkSSL.props" />
+  <Import Project="SharkSSLDispatcher.props" />
+  <ItemGroup>
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\SoDispCon.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\HttpSocket.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\DoubleList.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\BaServerLib.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\BufPrint.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\BaAtoi.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\HttpTrace.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\BaTimer.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\SplayTree.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\AllocatorIntf.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\arch\Windows\ThreadLib.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\bas\src\arch\NET\generic\SoDisp.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\SharkSslOsslBioDisp.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\SharkSslOsslDispatcher.c" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

@@ -6,29 +6,30 @@
  * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
  *                                                       /____/
  *
- *                  SMTP example program
+ *                 SMTP example program
  ****************************************************************************
+ *   PROGRAM MODULE
  *
- *   $Id: SMTP.h 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: SMTP.h 7039 2026-11-30 20:47:43Z wini $
  *
- *   COPYRIGHT:  Real Time Logic, 2013 - 2026
+ *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
- *                                                                        
+ *
  *   This Copyright notice may not be removed or modified without prior
  *   written consent of Real Time Logic LLC.
- *                                                                         
+ *
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
+ *               https://realtimelogic.com
  ****************************************************************************
  */
 
@@ -41,18 +42,15 @@
 /** @defgroup SMTP Simple Mail Transfer Protocol
     @ingroup SharkExamples
 
-A minimal secure SMTP client library (SMTPS and STARTTLS).
+Send email using implicit TLS (SMTPS) or upgrade an SMTP connection with
+STARTTLS. SharkSSL delivers the [SMTP client](https://realtimelogic.com/products/sharkssl/smtp/)
+as an example library. Include
+\ref SMTP.h and build `examples/SMTP/SMTP.c` and `examples/SMTP/BufPrint.c`
+with the [socket example library (selib) and its port](@ref shark_protocol_socket_port).
 
-The SMTP library is delivered as an example program. The library uses
-the socket functions in selib.c for secure and non-secure
-communication.
-
-A Visual C++ project is provided in build/VC-Win/examples.sln. This
-project enables you to quickly test the library on a Windows computer.
-
-Modify one of the two example files: example.c or example.cpp. The
-example.cpp source code file uses the C++ wrapper API, thus
-simplifying the use of the library.
+Start with [SMTP-example.c or SMTP-example.cpp](@ref example_smtp). The C
+example constructs the client, writes the message body and calls #SMTP_commit
+to submit it. The C++ example uses the #SMTP wrapper. Both are in `examples/SMTP/`.
 
 @{
 */
@@ -125,7 +123,11 @@ typedef enum {
    /** Server certificate not trusted. Disable by setting
        serverDomainName to NULL when calling SMTP::SMTP.
     */
-   SMTP_ErrCertNotTrusted
+   SMTP_ErrCertNotTrusted,
+
+   /** Reserved for compatibility with earlier example clients.
+    */
+   SMTP_ErrRng
 } SMTP_ErrCode;
 
 
@@ -135,11 +137,9 @@ typedef enum {
    body and passes it on to a SMTP server. Email messages can be used
    to provide status reports or alarm notifications for embedded devices.
 
-   This ANSI C library, is designed as one class with C++ wrapper
-   functions in the header file. Please refer to the following article
-   for more information on <a href =
-   "https://realtimelogic.com/ba/doc/en/C/introduction.html#oo_c">
-   Object Oriented programming in C code </a>.
+   The C interface stores connection state in an SMTP object. Pass its
+   address as the first argument to the SMTP functions. The header also
+   provides C++ member functions that call the same C interface.
 
    C++ Example code:
 
@@ -176,7 +176,9 @@ public:
        \param subject email message subject.
        \param smtpServer The name or IP address of the SMTP server.
        \param port the SMTP server port number. Default is 25.
-       \param sharkSsl use secure connection, either SMTPS or STARTTLS. 
+       \param sharkSsl use secure connection, either SMTPS or STARTTLS.
+       Initialize the native RNG or PSA provider at application startup
+       before constructing a secure client.
        \param startTLS use STARTTLS (RFC 3207) if TRUE, otherwise, use SMTPS.
        \param username the username is required by SMTP servers requiring AUTH.
        \param password the password is required by SMTP servers requiring AUTH.

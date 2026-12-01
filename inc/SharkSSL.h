@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSSL.h 6034 2026-09-15 14:10:47Z gianluca $
+ *   $Id: SharkSSL.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,8 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
- *               http://www.sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 #ifndef _SharkSsl_h
 #define _SharkSsl_h
@@ -48,13 +46,16 @@
 
 #ifndef SHARKSSL_API
 #define SHARKSSL_API
-#else  /* Barracuda */
+#else  /* host integration */
 #define SHARKSSL_BA 1
 #include <ThreadLib.h>
 #include <BaServerLib.h>
 #endif
 
 #include "SharkSSL_cfg.h"    /* SharkSSL configuration */
+#if SHARKSSL_PSA_CONSUMER
+#include <psa/crypto.h>
+#endif
 #include <stddef.h>          /* size_t */
 
 #include "SharkSslCrypto.h"  /* Crypto API */
@@ -65,7 +66,7 @@
     Default serial number type
 */
 typedef U64 SharkCertSerialNumber;
-#ifdef B_BIG_ENDIAN
+#if (BA_BYTE_ORDER == BA_BYTE_ORDER_BIG_ENDIAN)
 #define sharkCertSerialNumber2NetworkEndian(n)
 #else
 #define sharkCertSerialNumber2NetworkEndian(n)  \
@@ -180,6 +181,8 @@ when the peer fails to process the data.
 #define SHARKSSL_ALERT_UNSUPPORTED_EXTENSION       110
 /** SHARKSSL_ALERT_UNRECOGNIZED_NAME */
 #define SHARKSSL_ALERT_UNRECOGNIZED_NAME           112
+/** SHARKSSL_ALERT_GENERAL_ERROR */
+#define SHARKSSL_ALERT_GENERAL_ERROR               117
 /** SHARKSSL_ALERT_NO_APPLICATION_PROTOCOL */
 #define SHARKSSL_ALERT_NO_APPLICATION_PROTOCOL     120  /* RFC 7301 */
 
@@ -227,6 +230,25 @@ SharkSslCon_getCiphersuite.
 /** @} */ /* end group SharkSslCiphers */ 
 
 
+#if SHARKSSL_ENABLE_PQC
+/** \defgroup SharkSslNamedGroups TLS Named Groups
+\ingroup SharkSslInfoAndCodes
+@{
+*/
+/** ECDH over secp256r1 with ML-KEM-768. */
+#define SHARKSSL_GROUP_SECP256R1MLKEM768                    0x11EB
+/** X25519 with ML-KEM-768. */
+#define SHARKSSL_GROUP_X25519MLKEM768                       0x11EC
+/** ECDH over secp384r1 with ML-KEM-1024. */
+#define SHARKSSL_GROUP_SECP384R1MLKEM1024                   0x11ED
+/** Standalone ML-KEM-768. */
+#define SHARKSSL_GROUP_MLKEM768                             0x0201
+/** Standalone ML-KEM-1024. */
+#define SHARKSSL_GROUP_MLKEM1024                            0x0202
+/** @} */ /* end group SharkSslNamedGroups */
+#endif
+
+
 /** \defgroup SharkSslProtocol SSL and TLS protocol version
 \ingroup SharkSslInfoAndCodes
 @{
@@ -247,10 +269,10 @@ SharkSslCon_getCiphersuite.
 /** @} */ /* end group SharkSslProtocol */ 
 
 
-#if (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA)
+#if SHARKSSL_HAS_X509
 #ifndef BA_API  /* standalone SharkSSL */
 #define BA_API SHARKSSL_API
-#ifdef _SHARKSSL_C_
+#if defined(_SHARKSSL_C_) && !defined(SHARKSSL_AMALGAMATED)
 #define SingleListCode 1
 #endif
 #endif
@@ -303,7 +325,7 @@ typedef enum
 /** @} */ /* end group SharkSslInfoAndCodes */
 
 
-#if (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA)
+#if SHARKSSL_HAS_X509
 /** \addtogroup SharkSslInfoAndCodes
 @{
 */
@@ -371,11 +393,14 @@ U32 baGetUnixTime(void);
     \param certDN pointer to an initialized #SharkSslCertDN instance.
 
     \param SAN pointer to a string where Subject Alternative Names are
-    listed.  Multiple names and/or IP addresses can be specified
-    separating them by semicolons. Note: SAN must include the common
-    name set in SharkSslCertDN. The subject alternative name may
-    include an IP address in the form "IP:IPv4"; example:
-    "localhost;IP:127.0.0.1"
+    listed, separated by semicolons (at most 255 bytes total). An unprefixed
+    entry is a DNS name; "IP:IPv4" supplies an IPv4 address and "URI:value"
+    supplies a URI. Prefixes are case-sensitive. Example:
+    "localhost;IP:127.0.0.1;URI:urn:example:application".
+    To request an OPC UA application certificate, include exactly one URI
+    equal to the ApplicationUri and the server's DNS name or IP address.
+    An empty string omits SANs for a CA request. Literal semicolons delimit
+    entries; percent-encode them when they belong to a URI.
 
     \param keyUsage flags used to specify the key usage. You may use
     the following flags and combine them by a bitwise OR:
@@ -411,77 +436,9 @@ SharkSslASN1Create_CSR(struct SharkSslASN1Create *o,
 
 #if SHARKSSL_ENABLE_CSR_SIGNING
 /** @ingroup SharkSslCertApi
-    CSR signing (if not specified, parameters are input parameters)
-
-    \param signedCSR [output variable] is a certificate in SharkSSL
-      format. Variable signedCSR will on successfull execution point
-      to allocated memory that can be freed by calling
-      baFree(signedCSR); Please notice that the SharkSSL
-      certificate format includes both the certificate and the private
-      key. See the privKey parameter for more information.
-
-    \param csrData pointer to a CSR, see #SharkSslASN1Create_CSR and
-      #SharkSslASN1Create_getDataLen. CSR is in binary DER format.
-
-    \param csrDataLen CSR length, see #SharkSslASN1Create_getDataLen
-
-    \param caCert: a CA certificate in SharkSSL format or NULL if the
-      CSR is to be self-signed -- that is, when issuer is the same as
-      subject. This certificate may be obtained by using the
-      [SharkSslParseCert](\ref SharkSslParseCert) tool. Note that the
-      SharkSSL certificate format includes both the CA certificate and
-      the CA private key, where the latter will be used to sign the
-      certificate obtained from the CSR.
-
-    \param privKey the private key (ECC or RSA) matching the CSR's
-      public key, in SharkSSL format. The key may for example be
-      obtained by using the [SharkSslParseKey](\ref SharkSslParseKey)
-      tool. if the parameter caCert is NULL (self-signing), this key
-      will be used to sign the certificate. This function is primarily
-      designed for creating SharkSSL certificates, which include both
-      the key and the certificate. The key should therefore normally
-      be provided for both self signed certificates and certificates
-      that is to be signed by the caCert (arg 4). However, the key may
-      be set to NULL when the caCert is provided. The produced
-      SharkSSL certificate will then include a combined
-      key/certificate, where the key is set to a dummy variable. This
-      mode is designed when one must save the certificate as a X.509
-      certificate. The produced certificate , with the dummy key,
-      cannot be used as argument to SharkSsl_addCertificate.
-
-    \param validFrom UTC date/time string in format YYYYMMDDHHMMSS. The
-    certificate is valid starting from this date. No timezone conversion is
-    performed.
-
-    \param validTo UTC date/time string in format YYYYMMDDHHMMSS. The
-    certificate is valid until this date. No timezone conversion is
-    performed.
-
-    \param serialNumber serial number for the generated certificate.
-
-    \param hashID an identifier for the digest function used in the
-      certificate signature. Allowed values are:
-         SHARKSSL_HASHID_SHA256
-         SHARKSSL_HASHID_SHA384
-         SHARKSSL_HASHID_SHA512
-
-    \return the number of allocated bytes for the signed certificate or
-      a negative value on error, where the typical reason would be
-      that allocation fails. This is a binary format that can be saved
-      to RAM or Flash by saving the returned allocated number of bytes
-      starting at the address pointed to by 'signedCSR'
+ * CSR signing policy and SharkSslCert_signCSR are declared in SharkSslCSR.h.
  */
-SHARKSSL_API int
-SharkSslCert_signCSR(SharkSslCert *signedCSR,
-                     const U8 *csrData,
-                     int csrDataLen,
-                     const SharkSslCert caCert,
-                     const SharkSslKey privKey,
-                     const char *validFrom,
-                     const char *validTo,
-                     SharkCertSerialNumber serialNumber,
-                     U8 hashID);
-#endif					 
+#endif
 
 #if SHARKSSL_ENABLE_ASN1_KEY_CREATION
 /** Convert a SharkSslKey to ASN.1 representation. See the example
@@ -517,9 +474,8 @@ struct SharkSsl;
 #endif
 
 
-/* Non documented API used by SharkSslSCMgr when used indirectly by
-   Lua code in the Barracuda Application Server. The code manages
-   automatic destruction of SharkSslSCMgr.
+/* Internal host callback used to manage automatic destruction of
+   SharkSslSCMgr.
  */
 #ifndef _DOXYGEN
 struct SharkSslIntf;
@@ -559,8 +515,12 @@ typedef struct SharkSslCon SharkSslCon;
 
 #ifdef __cplusplus
 extern "C" {
+#endif
+#if (defined(__cplusplus) || defined(SHARKSSL_LIB))
 SHARKSSL_API void *sharkssl_mallocObject(size_t size);
 SHARKSSL_API void sharkssl_freeObject(void *object);
+#endif
+#ifdef __cplusplus
 }
 #endif
 
@@ -590,6 +550,7 @@ SharkSsl
    U8 setCAList(SharkSslCAList list);
    U8 setCAListEx(SharkSslCAList list, U32 caListLen);
    U8 addCertificate(SharkSslCert cert);
+   U8 addCertificateEx(SharkSslCert cert, U32 certLen);
    void terminateCon(SharkSslCon *sslCon);
 #endif
    #if (SHARKSSL_SSL_SERVER_CODE && SHARKSSL_SSL_CLIENT_CODE) || SHARKSSL_NOPACK
@@ -598,13 +559,13 @@ SharkSsl
    U16 outBufSize;
    U16 inBufStartSize;
    U16 nCon;
-   #if (SHARKSSL_ENABLE_RSA || (SHARKSSL_ENABLE_ECDSA))  || SHARKSSL_NOPACK
+   #if (SHARKSSL_HAS_X509  || SHARKSSL_NOPACK)
    SingleList certList;
-   #if SHARKSSL_ENABLE_CA_LIST || SHARKSSL_NOPACK
+   #if (SHARKSSL_ENABLE_CA_LIST || SHARKSSL_NOPACK)
    SharkSslCAList caList;
    #endif
    #endif
-   #if SHARKSSL_ENABLE_SESSION_CACHE  || SHARKSSL_NOPACK
+   #if (SHARKSSL_ENABLE_SESSION_CACHE  || SHARKSSL_NOPACK)
    SharkSslSessionCache sessionCache;
    /* Reserved for use with one SharkSslSCMgr object  */
    SharkSslIntf *intf;
@@ -716,7 +677,17 @@ typedef enum
 
 /** @} */ /* end group SharkSslCoreApi */
 
-#if (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA)
+/**
+ * Preserve 16-bit Subject Alternative Name lengths unless the configured
+ * handshake limit permits a certificate containing a larger extension.
+ */
+#if (SHARKSSL_MAX_HANDSHAKE_LENGTH > 0xFFFFUL)
+typedef U32 SharkSslSANLen;
+#else
+typedef U16 SharkSslSANLen;
+#endif
+
+#if SHARKSSL_HAS_X509
 
 /** \defgroup SharkSslCertInfo Peer's certificate information
 \ingroup SharkSslInfoAndCodes
@@ -886,6 +857,20 @@ typedef struct SharkSslCertInfo
     */
    SharkSslCertDN subject;
 
+   #if SHARKSSL_ENABLE_CERT_COMMON_NAMES
+   /** DER Name (including the SEQUENCE header), borrowed for the lifetime
+       of this certificate info. Preserves common-name order and string tags. */
+   const U8 *subjectNameDER;
+   U32 subjectNameDERLen; /**< Number of bytes in subjectNameDER. */
+   #endif
+
+   #if SHARKSSL_ENABLE_CERT_SPKI
+   /** Encoded SubjectPublicKeyInfo including its SEQUENCE header. Borrowed
+       from the certificate info. Cloned issuer entries have NULL and zero. */
+   const U8 *subjectPublicKeyInfoDER;
+   U32 subjectPublicKeyInfoDERLen; /**< Length of subjectPublicKeyInfoDER in bytes. */
+   #endif
+
    /** Subject Alternative Names 
        subjectAltNamesPtr is a pointer to an ASN1 sequence, 
        whose length is subjectAltNamesLen. 
@@ -898,7 +883,7 @@ typedef struct SharkSslCertInfo
        \until xprintf(("\n"))
     */
    U8 *subjectAltNamesPtr;
-   U16 subjectAltNamesLen;
+   SharkSslSANLen subjectAltNamesLen;
 
    /** Length of 'timeFrom' */
    U8  timeFromLen;
@@ -977,7 +962,7 @@ extern "C" {
     necessary to accommodate the largest installed certificate and the
     compiled key-exchange requirements. Later received records and
     fragmented handshake messages may grow the input buffer when
-    #SHARKSSL_DISABLE_INBUF_EXPANSION is zero.
+    \ref SHARKSSL_DISABLE_INBUF_EXPANSION is zero.
 
     \param outBufSize Output-buffer capacity, in bytes, for each
     #SharkSslCon. The buffer must hold the compiled internal handshake state
@@ -988,7 +973,7 @@ extern "C" {
     There is no configuration-independent minimum for either buffer. If an
     allocation fails, or a required handshake message and its scratch space
     do not fit, the handshake API returns #SharkSslCon_AllocationError. With
-    #SHARKSSL_DISABLE_INBUF_EXPANSION enabled, input which requires a larger
+    \ref SHARKSSL_DISABLE_INBUF_EXPANSION enabled, input which requires a larger
     receive buffer follows the same controlled error path. Terminate the
     connection after this result.
 
@@ -1036,6 +1021,10 @@ SharkSslCon *SharkSsl_createCon(SharkSsl *o);
 
 
 /** Terminate a SharkSslCon object created by function SharkSsl_createCon.
+
+    When called from an ALPN callback during #SharkSslCon_decrypt, the
+    connection is reclaimed when the outer decrypt call returns. The callback
+    must stop using the connection after requesting termination.
 
     \param o the SharkSsl object. Setting this parameter to NULL is
     the same as calling macro #SharkSslCon_terminate.
@@ -1086,6 +1075,13 @@ SHARKSSL_API U16   SharkSsl_getCacheSize(SharkSsl *o);
     in the SharkSslCon object and the function can therefore be used
     in event driven systems.
 
+    Calling this function again on the same connection before an earlier call
+    returns (for example, from an ALPN callback) returns #SharkSslCon_Error.
+
+    If an ALPN callback calls #SharkSsl_terminateCon, this function returns
+    #SharkSslCon_Error after reclaiming the connection. The caller must not
+    use the connection pointer after that return.
+
     \param o the SharkSslCon object returned by function #SharkSsl_createCon.
 
     \param readLen the length of the received network data copied into
@@ -1118,6 +1114,11 @@ SharkSslCon_RetVal SharkSslCon_decrypt(SharkSslCon *o, U16 readLen);
     \param maxLen is the length of 'buf' or the length of the data
     data copied directly to the SharkSslCon send buffer.
 
+    When #SharkSslCon_encryptMore reports a split write, call this function
+    again with the same buf and original maxLen until the write completes.
+    A length shorter than the portion already consumed returns
+    #SharkSslCon_Error.
+
     When #SHARKSSL_ENABLE_KEY_UPDATE is enabled and the copy API is used, this
     function can return #SharkSslCon_Handshake before consuming any
     application bytes in order to send a proactive AES-GCM KeyUpdate. Send
@@ -1132,6 +1133,22 @@ SharkSslCon_RetVal SharkSslCon_decrypt(SharkSslCon *o, U16 readLen);
     \sa SharkSslCon_getEncBufPtr, SharkSslCon_getEncBufSize, SharkSslCon_decrypt
  */
 SharkSslCon_RetVal SharkSslCon_encrypt(SharkSslCon *o, U8 *buf, U16 maxLen);
+
+
+/** Generates a close_notify alert and closes the local write direction.
+
+    The returned alert data must be sent using #SharkSslCon_getAlertData and
+    #SharkSslCon_getAlertDataLen. The peer may continue sending until its own
+    close_notify is received; subsequent calls to #SharkSslCon_encrypt fail.
+
+    \param o the SharkSslCon object returned by function #SharkSsl_createCon.
+
+    \return #SharkSslCon_AlertSend on success, or another
+    #SharkSslCon_RetVal error state.
+
+    \sa SharkSslCon_encrypt, SharkSslCon_decrypt
+ */
+SHARKSSL_API SharkSslCon_RetVal SharkSslCon_close(SharkSslCon *o);
 
 
 #if (SHARKSSL_TLS_1_3 && SHARKSSL_ENABLE_KEY_UPDATE)
@@ -1179,6 +1196,17 @@ SharkSslCon_RetVal SharkSslCon_encrypt(SharkSslCon *o, U8 *buf, U16 maxLen);
     requested update is already outstanding.
  */
 SHARKSSL_API U8 SharkSslCon_keyUpdate(SharkSslCon *o, U8 requestUpdate);
+#if SHARKSSL_ENABLE_AES_GCM
+/**
+ * Apply the automatic AES-GCM KeyUpdate policy while the output buffer is free.
+ * Call after the transport has consumed the complete application record and
+ * before placing new plaintext in the encryption buffer. Returns 1 when
+ * handshake output is generated, 0 when no update is generated, or -1 on error.
+ * Send generated output with SharkSslCon_getHandshakeData and acknowledge every
+ * send attempt with SharkSslCon_setHandshakeDataSent before reusing the buffer.
+ */
+SHARKSSL_API int SharkSslCon_proactiveKeyUpdate(SharkSslCon *o);
+#endif
 #endif
 
 
@@ -1239,7 +1267,7 @@ U8 *SharkSslCon_getBuf(SharkSslCon *o);
 /** Returns the number of bytes currently available at the pointer returned
     by #SharkSslCon_getBuf. The SharkSslCon input-buffer start size is set with
     parameter inBufStartSize when calling the #SharkSsl_constructor. If
-    #SHARKSSL_DISABLE_INBUF_EXPANSION is zero, SharkSSL may grow this buffer
+    \ref SHARKSSL_DISABLE_INBUF_EXPANSION is zero, SharkSSL may grow this buffer
     to receive a larger record or reassemble a fragmented handshake message.
     The configured #SHARKSSL_MAX_HANDSHAKE_LENGTH and the internal record
     limit bound this growth. This U16 API exposes at most 65535 bytes at a
@@ -1451,6 +1479,25 @@ U8  SharkSslCon_getAlertDescription(SharkSslCon *o);
  */
 SHARKSSL_API U16 SharkSslCon_getCiphersuite(SharkSslCon *o);
 
+/** Read the key-exchange group negotiated by a completed TLS 1.3 handshake.
+    \ingroup SharkSslCoreApi
+    Includes resumed sessions with a fresh key exchange.
+    Requires SHARKSSL_ENABLE_INFO_API.
+    \param o SharkSslCon *; required live connection, borrowed for this call.
+    \return U16; TLS NamedGroup identifier, or 0 before handshake completion,
+    for TLS 1.2, or when TLS 1.3 is disabled.
+ */
+SHARKSSL_API U16 SharkSslCon_getNegotiatedGroup(SharkSslCon *o);
+
+/** Report whether a completed TLS 1.3 handshake used HelloRetryRequest.
+    \ingroup SharkSslCoreApi
+    Includes a cookie-only retry. Requires SHARKSSL_ENABLE_INFO_API.
+    \param o SharkSslCon *; required live connection, borrowed for this call.
+    \return U8; 1 if the completed TLS 1.3 handshake used a retry; 0 otherwise,
+    including before completion or when TLS 1.3 or retry support is disabled.
+ */
+SHARKSSL_API U8 SharkSslCon_wasHelloRetryRequest(SharkSslCon *o);
+
 /** Returns the active session's [protocol version](@ref SharkSslProtocol)
  */
 #if (SHARKSSL_TLS_1_3 && SHARKSSL_TLS_1_2)
@@ -1477,7 +1524,7 @@ SHARKSSL_API U8  SharkSslCon_setSNI(SharkSslCon *o, const char *name, U16 length
 #endif
 
 
-#if (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA)
+#if SHARKSSL_HAS_X509
 #if (SHARKSSL_SSL_CLIENT_CODE && SHARKSSL_ENABLE_CLIENT_AUTH)
 /** Returns TRUE if the server requested a certificate from the client
     to verify that the client's identity (authentication)
@@ -1485,14 +1532,72 @@ SHARKSSL_API U8  SharkSslCon_setSNI(SharkSslCon *o, const char *name, U16 length
 U8  SharkSslCon_certificateRequested(SharkSslCon *o);
 #endif
 
+#if SHARKSSL_ENABLE_CERT_VERIFY_HOOK
+/** Application-owned policy for a presented peer chain, called synchronously
+    after native chain checks and before the handshake advances. A missing
+    trust anchor is reported in trustedCA. Returning zero sends a fatal
+    bad_certificate alert. Returning nonzero continues the handshake with the
+    original CA trust result. Signature and subsequent TLS checks still apply.
+    An empty Certificate message or a resumed handshake without a Certificate
+    message does not invoke this hook.
+ */
+typedef struct SharkSslCertVerifyHook
+{
+   /** Inspect the borrowed, read-only leaf and its parents during this call.
+       Do not perform recursive I/O, free the connection, or retain chain pointers. */
+   int (*verify)(void *arg, const SharkSslCertInfo *leaf, U8 trustedCA);
+   void *arg; /**< Application context passed to verify. */
+} SharkSslCertVerifyHook;
+
+/** Install a certificate policy before the first I/O.
+    Requires SHARKSSL_ENABLE_CERT_VERIFY_HOOK.
+    \param o Connection to configure.
+    \param hook Borrowed hook, or NULL to remove it. Keep both the hook and
+    its argument alive until replacement or connection destruction.
+    \return One on success, zero on invalid input or after I/O has started. */
+SHARKSSL_API U8 SharkSslCon_setCertVerifyHook(SharkSslCon *o, const SharkSslCertVerifyHook *hook);
+#endif
+
 /** Returns the peer's certificate if the handshaking has
     completed. The certificate is available at any time.
  */
 SHARKSSL_API SharkSslCertInfo  *SharkSslCon_getCertInfo(SharkSslCon *o);
 
-/** Add a certificate to the SharkSsl object. A SharkSsl object in
+/** Test a completed server connection's retained empty-certificate state.
+ * Use this when optional client authentication must distinguish an absent
+ * certificate from unavailable retained certificate information. A NULL result
+ * from #SharkSslCon_getCertInfo alone does not distinguish those conditions.
+ * This read-only query does not establish certificate trust or authorization.
+ * It reports retained native state, not notification of a new exchange.
+ * \param o The connection, or NULL.
+ * \return TRUE only when the connection is a server, its handshake is complete,
+ * and its native empty-certificate flag is set. Returns FALSE otherwise,
+ * including NULL, client connections, or disabled client authentication.
+ */
+SHARKSSL_API U8 SharkSslCon_receivedEmptyCertificate(SharkSslCon *o);
+
+
+#if (SHARKSSL_ENABLE_CERTINFO_PARSE_API && (SHARKSSL_SSL_CLIENT_CODE || SHARKSSL_SSL_SERVER_CODE || SHARKSSL_ENABLE_CSR_SIGNING || SHARKSSL_SSL_TOOLS_CODE))
+/**
+ * \ingroup SharkSslCertApi
+ * Parse a DER certificate and return its certificate information.
+ * der includes the ASN.1 sequence header; len is its actual byte length.
+ * Returns 0 on success, -1 on failure. On failure, o is unchanged.
+ * Returned pointers borrow storage from der, which must remain alive.
+ * Date and SAN fields have explicit lengths and are not NULL-terminated.
+ * Parsing does not verify the issuer's signature or establish chain trust.
+ */
+SHARKSSL_API int SharkSslCertInfo_parseCert(SharkSslCertInfo *o, const U8 *der, U32 len);
+#endif
+
+
+/** Add a trusted, generated certificate to the SharkSsl object. A SharkSsl object in
     [server mode](\ref #SharkSsl_Server) is required to have at least
     one certificate.
+
+    This pointer-only API cannot determine the size of a malformed or truncated
+    blob. Use #SharkSsl_addCertificateEx for data loaded from a file or
+    another potentially untrusted source.
 
     __Note:__ You must install the certificate(s) before using the
     SharkSsl object -- i.e. before calling #SharkSsl_createCon.
@@ -1501,6 +1606,80 @@ SHARKSSL_API SharkSslCertInfo  *SharkSslCon_getCertInfo(SharkSslCon *o);
     fails if you have existing connections in the SharkSsl object.
  */
 SHARKSSL_API U8 SharkSsl_addCertificate(SharkSsl *o, SharkSslCert cert);
+
+/** Add a certificate blob after checking its actual size, chain boundaries,
+    key fields, and leaf DER structure. This does not verify certificate
+    signatures or chain trust. The caller retains ownership of cert and must
+    keep it alive for the lifetime of the SharkSsl object.
+    \param o SharkSsl *; required initialized object with no live connections.
+    \param cert SharkSslCert; required SharkSSL certificate/identity blob,
+    borrowed for the object and connection lifetimes.
+    \param certLen U32; actual number of bytes available at cert, greater than 0.
+    \return U8: TRUE on success; FALSE for zero length, malformed or unsupported
+    data, existing connections, or allocation/registration failure.
+ */
+SHARKSSL_API U8 SharkSsl_addCertificateEx(SharkSsl *o, SharkSslCert cert, U32 certLen);
+
+#if SHARKSSL_RX_TSIP_ECDSA
+/** Register a public-only P-256 certificate with its TSIP private-key index.
+    \ingroup SharkSslCertApi
+    The index and certificate remain owned by the caller for the SharkSsl
+    lifetime. Open TSIP before registration. The public key is checked against
+    the index by signing and verifying a fixed challenge. Serialize this call
+    with other TSIP operations. Requires SHARKSSL_RX_TSIP_ECDSA.
+    Registration validates the blob and key match, not certificate-chain trust.
+    \param o SharkSsl *; required initialized object with no live connections.
+    \param cert SharkSslCert; required public-only SharkSSL P-256 certificate
+    blob, borrowed until the object and its connections are destroyed.
+    \param certLen U32; actual available byte length of cert, greater than 0.
+    \param privateKeyIndex const void *; required pointer to the Renesas TSIP
+    P-256 private-key index for cert. Keep the index valid for the object and
+    connection lifetimes; the private key is not exported.
+    \return U8; 1 on success, 0 for invalid or unsupported certificate data,
+    a missing or mismatched key index, live connections, allocation failure,
+    or failure of the TSIP key-match operation.
+ */
+SHARKSSL_API U8 SharkSsl_addCertificateTSIP(SharkSsl *o, SharkSslCert cert,
+                                            U32 certLen, const void *privateKeyIndex);
+#endif
+
+#if SHARKSSL_PSA_CONSUMER
+/** Add an RSA, EC, or EdDSA certificate with a provider-owned private signing key.
+    This pointer-only API requires a trusted, generated certificate blob. Use
+    #SharkSsl_addCertificatePSAEx when the blob may be malformed or truncated.
+    The caller retains ownership of psaKey and must keep it valid until the
+    SharkSsl object and all its connections are destroyed. The key must match
+    the certificate and permit signing with the negotiated algorithm. With
+    SHARKSSL_PSA_CONSUMER_STRICT_IDENTITY=1, every local certificate must be
+    added through this function with a public-only certificate blob.
+ */
+SHARKSSL_API U8 SharkSsl_addCertificatePSA(SharkSsl *o, SharkSslCert cert, psa_key_id_t psaKey);
+
+/** Length-checked counterpart of #SharkSsl_addCertificatePSA.
+    Applies the blob checks described by #SharkSsl_addCertificateEx.
+    \param o SharkSsl *; required initialized object with no live connections.
+    \param cert SharkSslCert; required SharkSSL certificate blob matching
+    psaKey, borrowed for the object and connection lifetimes. The strict PSA
+    identity profile requires a public-only blob.
+    \param certLen U32; actual number of bytes available at cert, greater than 0.
+    \param psaKey psa_key_id_t; required provider-owned private signing key
+    handle. The caller keeps it valid until the SharkSsl object and all its
+    connections are destroyed. It must permit the negotiated signing algorithm.
+    \return U8: TRUE on success; FALSE for zero length, malformed or incompatible
+    certificate/key data, existing connections, or allocation/registration failure.
+ */
+SHARKSSL_API U8 SharkSsl_addCertificatePSAEx(SharkSsl *o, SharkSslCert cert, U32 certLen, psa_key_id_t psaKey);
+
+/**
+ * Select one PSA certificate already registered on this connection's SharkSsl
+ * object. Call this before handshake processing. The certificate and its PSA
+ * signing key remain owned by the caller for the existing SharkSsl lifetime.
+ * Passing NULL restores automatic certificate selection.
+ * Returns TRUE on success and FALSE if the certificate is not registered,
+ * has no PSA signing key, or the connection has started processing records.
+ */
+SHARKSSL_API U8 SharkSslCon_selectCertificatePSA(SharkSslCon *o, SharkSslCert cert);
+#endif
 
 #if SHARKSSL_ENABLE_CA_LIST
 
@@ -1516,13 +1695,16 @@ SHARKSSL_API U8 SharkSsl_addCertificate(SharkSsl *o, SharkSslCert cert);
  * \param caListLen allocation length when caList is a serialized index list
  * created by SharkSSLParseCAList. A nonzero length validates the complete list
  * before installing it. Lists created by #SharkSslCertStore_assemble contain
- * pointers and must use zero. Zero preserves the historical trusted-data
+ * pointers and must use zero. Zero preserves the trusted-data
  * behavior and requires the application to guarantee the list's lifetime and
  * extent.
  *
- * __Note:__ You can only set one CA list, thus the CA list must include all
- * root certificates required for your system. The CA list must remain valid
- * and unchanged while the SharkSsl object uses it.
+ * The CA list must include all root certificates required for your system.
+ * It must remain valid and unchanged while the SharkSsl object uses it.
+ * Replacing it requires that all connections have been terminated and that
+ * the caller serialize the call with connection creation and session use.
+ * A successful call invalidates cached sessions established with the previous
+ * list; externally held session handles remain releasable but cannot resume.
  *
  * The example program certcheck.c includes code that shows how to perform
  * complete certificate validation of the connected servers.
@@ -1573,9 +1755,79 @@ U8  SharkSslCon_isCAListEmpty(SharkSslCon *o);
  */
 U8  SharkSslCon_favorRSA(SharkSslCon *o, U8 flag);
 #endif  /* SHARKSSL_SSL_SERVER_CODE */
-#endif  /* SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA */
+#endif  /* SHARKSSL_HAS_X509 */
 
 U8  SharkSslCon_selectProtocol(SharkSslCon *o, U8 protocol);
+
+#if SHARKSSL_ENABLE_PQC
+/** Permit compiled PQC groups and classical X25519 when available. */
+#define SHARKSSL_PQC_ALLOW_X25519         1
+/** Permit only compiled hybrid classical/ML-KEM groups. */
+#define SHARKSSL_PQC_REQUIRE_HYBRID       2
+/** Permit compiled hybrid and standalone ML-KEM groups, with no classical-only exchange. */
+#define SHARKSSL_PQC_REQUIRE_PQC          3
+
+/** Selects the TLS 1.3 key agreement policy for this client or server
+    connection before the handshake starts.
+    \ingroup SharkSslCoreApi
+    SHARKSSL_PQC_ALLOW_X25519
+    permits the compiled PQC groups plus classical X25519 when available.
+    SHARKSSL_PQC_REQUIRE_HYBRID permits only the compiled hybrid groups.
+    SHARKSSL_PQC_REQUIRE_PQC permits hybrid and standalone ML-KEM groups,
+    but no classical key exchange. Standalone groups must be compiled in.
+    Without this call the configured defaults apply.
+    Builds with SHARKSSL_PQC_ONLY start with SHARKSSL_PQC_REQUIRE_PQC and
+    accept only that policy. Their group list contains standalone ML-KEM.
+    A resumed connection must perform a fresh key exchange permitted by its
+    own policy, regardless of the group used when the ticket was issued.
+    A TLS 1.3 ticket may be attached before or after this call.
+    See \ref SharkSslPqc for the supported groups, build settings and a
+    client setup example.
+    Requires SHARKSSL_ENABLE_PQC. Success selects TLS 1.3. If a standalone
+    ML-KEM group was selected first, select a hybrid group before requiring
+    a hybrid-only policy.
+    \param o SharkSslCon *; connection to configure before starting its handshake.
+    \param policy U8; SHARKSSL_PQC_ALLOW_X25519, SHARKSSL_PQC_REQUIRE_HYBRID,
+    or SHARKSSL_PQC_REQUIRE_PQC. No other value is accepted.
+    \return U8; 1 on success, 0 for NULL o, a conflicting protocol or initial
+    group, an invalid policy, or a handshake already in progress.
+ */
+SHARKSSL_API U8 SharkSslCon_setPQCPolicy(SharkSslCon *o, U8 policy);
+
+
+#if SHARKSSL_SSL_CLIENT_CODE
+/**
+ * Selects the first advertised hybrid group for this client connection.
+ * \ingroup SharkSslCoreApi
+ * The client sends its share in ClientHello1 unless share generation is deferred.
+ * A retry can request another advertised group. The default is X25519MLKEM768
+ * when compiled, otherwise SecP256r1MLKEM768.
+ * Requires SHARKSSL_ENABLE_PQC and SHARKSSL_SSL_CLIENT_CODE.
+ * See \ref SharkSslPqc for hybrid key-exchange policy and acceleration.
+ * \param o SharkSslCon *; client connection before its first ClientHello.
+ * \param group U16; a compiled hybrid group: SHARKSSL_GROUP_X25519MLKEM768,
+ * SHARKSSL_GROUP_SECP256R1MLKEM768, or SHARKSSL_GROUP_SECP384R1MLKEM1024.
+ * \return U8; 1 on success, 0 for NULL o, an unavailable group, a server
+ * connection, or a handshake already started.
+ */
+SHARKSSL_API U8 SharkSslCon_setInitialHybridGroup(SharkSslCon *o, U16 group);
+#if SHARKSSL_ENABLE_MLKEM_STANDALONE
+/** Selects MLKEM768 or MLKEM1024 as this client's first TLS 1.3 key share.
+    \ingroup SharkSslCoreApi
+    Requires SHARKSSL_ENABLE_PQC, SHARKSSL_SSL_CLIENT_CODE, and
+    SHARKSSL_ENABLE_MLKEM_STANDALONE. Call before the first ClientHello.
+    See \ref SharkSslPqc for the distinction between hybrid and ML-KEM-only groups.
+    \param o SharkSslCon *; client connection to configure.
+    \param group U16; SHARKSSL_GROUP_MLKEM768 or SHARKSSL_GROUP_MLKEM1024,
+    with that group compiled into the library.
+    \return U8; 1 on success, 0 for NULL o, an unavailable or hybrid group,
+    a hybrid-only policy, a server connection, or a handshake already started.
+ */
+SHARKSSL_API U8 SharkSslCon_setInitialMLKEMGroup(SharkSslCon *o, U16 group);
+#endif
+#endif
+#endif
+
 
 /** @addtogroup SharkSslSessionApi
     @{
@@ -1594,7 +1846,9 @@ SHARKSSL_API U8    SharkSslCon_isResumed(SharkSslCon *o);
 SHARKSSL_API U8    SharkSslSession_release(SharkSslSession *o, SharkSsl *s);
 
 #if SHARKSSL_SSL_SERVER_CODE
-/** experimental
+/** Detach and release a server connection's session reference.
+ * This experimental operation does not invalidate other references to the
+ * cache entry. See \ref SharkSslSessionApi for session ownership.
  */
 SHARKSSL_API U8    SharkSslCon_releaseSession(SharkSslCon *o);
 #endif
@@ -1612,10 +1866,19 @@ SHARKSSL_API SharkSslSession *SharkSslCon_acquireSession(SharkSslCon *o);
 
 
 /** Resume an existing session.
+    For TLS 1.3, if SNI is set before the handshake, SharkSSL offers the PSK
+    only when the new name matches a dNSName in the original server certificate.
+    Otherwise it falls back to a full handshake. The caller should normally
+    reuse the original SNI name and must save only sessions whose original peer
+    certificate was authenticated. This function selects the session; the SNI
+    check occurs when the ClientHello is built, regardless of whether setSNI
+    was called before or after resumeSession.
+
     \param o the SharkSslCon object.
     \param s a session object created by function #SharkSslCon_acquireSession.
 
-    \returns TRUE on success or FALSE if the session cannot be resumed.
+    \returns TRUE if the session was selected for a resumption attempt, or FALSE
+    if it could not be selected. A later full handshake may still be required.
  */
 SHARKSSL_API U8 SharkSslCon_resumeSession(SharkSslCon *o, SharkSslSession *s); 
 
@@ -1629,8 +1892,7 @@ SHARKSSL_API U32   SharkSslSession_getLatestAccessTime(SharkSslSession *o);
 
 /** @} */ /* end group SharkSslSessionApi */
 
-#if (SHARKSSL_SSL_SERVER_CODE && SHARKSSL_ENABLE_CLIENT_AUTH && \
-    (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA))
+#if (SHARKSSL_SSL_SERVER_CODE && SHARKSSL_ENABLE_CLIENT_AUTH && SHARKSSL_HAS_X509)
 /**
  * Request client-certificate authentication. The CA list specifies the
  * authorities accepted by the server when validating the client certificate.
@@ -1639,6 +1901,8 @@ SHARKSSL_API U32   SharkSslSession_getLatestAccessTime(SharkSslSession *o);
  * after calling #SharkSslCon_renegotiate. Calling it after renegotiation lets
  * an existing TLS 1.2 session request client authentication. It also initiates
  * TLS 1.3 post-handshake authentication when that feature is enabled.
+ * A connection-specific CA list causes session resumption to fall back to a
+ * full handshake so the client certificate is checked against that list.
  *
  * \param o the SharkSslCon object returned by #SharkSsl_createCon.
  *
@@ -1659,8 +1923,7 @@ SHARKSSL_API U8 SharkSslCon_requestClientCertEx(SharkSslCon *o, const void *caLi
 #define SharkSslCon_requestClientCert(o, caList) SharkSslCon_requestClientCertEx((o), (caList), 0)
 #endif
 
-#if (SHARKSSL_TLS_1_3 && SHARKSSL_SSL_CLIENT_CODE && SHARKSSL_ENABLE_CA_EXTENSION && \
-    (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA))
+#if (SHARKSSL_TLS_1_3 && SHARKSSL_SSL_CLIENT_CODE && SHARKSSL_ENABLE_CA_EXTENSION && SHARKSSL_HAS_X509)
 /**
  * Configure the TLS 1.3 Certificate Authorities extension specified in RFC
  * 9846, Section 4.2.4. The function must be called before the initial handshake
@@ -1708,6 +1971,19 @@ SHARKSSL_API U8 SharkSslCon_setCertificateAuthoritiesEx(SharkSslCon *o, const vo
  */
 SHARKSSL_API U8 SharkSslCon_setALPNProtocols(SharkSslCon *o, const char *protList);
 
+/** Set a borrowed binary ALPN list before the client handshake starts.
+    Each entry is a nonzero U8 length followed by that many arbitrary bytes.
+    This replaces the string-list setting; neither interface copies its list.
+    Failed calls preserve the previous setting.
+    \param o SharkSslCon*; required client connection, outside decrypt callbacks.
+    \param protList const U8*; required for nonzero length, borrowed and unchanged
+    until connection destruction or replacement before the handshake.
+    \param protListLen U16; byte length, 2..65533, or zero to clear the setting.
+    Complete ClientHello size remains subject to native buffer limits.
+    \return U8; 1 on success, 0 for malformed input or invalid connection/state.
+ */
+SHARKSSL_API U8 SharkSslCon_setALPNProtocolsEx(SharkSslCon *o, const U8 *protList, U16 protListLen);
+
 /** This function is used by client solutions to return the application
     layer protocol selected by the server among the ones specified through
     #SharkSslCon_setALPNProtocols. This function has to be called after the
@@ -1720,6 +1996,8 @@ SHARKSSL_API U8 SharkSslCon_setALPNProtocols(SharkSslCon *o, const char *protLis
     selected by the server - this pointer is to the string passed via the
     function #SharkSslCon_setALPNProtocols; please be aware that the protocol
     name can be terminated by a NULL or a comma, according to the passed string.
+    Returns NULL when the binary list API is used; use
+    #SharkSslCon_getALPNProtocolEx for binary selections.
  */
 SHARKSSL_API const char *SharkSslCon_getALPNProtocol(SharkSslCon *o);
 #endif
@@ -1727,11 +2005,55 @@ SHARKSSL_API const char *SharkSslCon_getALPNProtocol(SharkSslCon *o);
 typedef int(*ALPNFunction)(SharkSslCon*, const char*, void*);
 SHARKSSL_API U8 SharkSslCon_setALPNFunction(
    SharkSslCon *o, ALPNFunction func, void *pvoid);
+
+/** Select a protocol from a validated complete binary ALPN list.
+    Called synchronously from decrypt only when the peer offers ALPN. Input
+    is temporary and must not be retained. Set selected/selectedLen to a
+    nonempty offered protocol; it may be in the input or other storage valid
+    through callback return. The library checks membership and copies it.
+    Return SHARKSSL_ALPN_SELECT, SHARKSSL_ALPN_NOACK, or SHARKSSL_ALPN_FATAL.
+    Do not recursively process I/O or change ALPN settings from this callback.
+    \param o SharkSslCon*; connection being processed.
+    \param selected const U8**; required output pointer to the chosen bytes.
+    \param selectedLen U8*; required output length, 1..255 on selection.
+    \param offered const U8*; borrowed validated length-prefixed list.
+    \param offeredLen U16; number of bytes in offered, excluding a list header.
+    \param pvoid void*; borrowed argument from the setter.
+    \return int; one of the three SHARKSSL_ALPN result constants.
+ */
+typedef int (*ALPNFunctionEx)(SharkSslCon *o, const U8 **selected, U8 *selectedLen,
+                             const U8 *offered, U16 offeredLen, void *pvoid);
+#define SHARKSSL_ALPN_SELECT 1 /**< Select the returned offered protocol. */
+#define SHARKSSL_ALPN_NOACK 0 /**< Continue without an ALPN selection. */
+#define SHARKSSL_ALPN_FATAL (-1) /**< Reject with no_application_protocol. */
+
+/** Install the binary ALPN server selector, replacing the legacy selector.
+    The existing #SharkSslCon_setALPNFunction replaces this selector in turn.
+    Only this new path allocates persistent selected-protocol storage, at most
+    256 bytes; the legacy callback's allocation behavior is unchanged.
+    \param o SharkSslCon*; required server connection before handshake processing,
+    outside decrypt callbacks.
+    \param func ALPNFunctionEx; callback, or NULL to remove the selector.
+    \param pvoid void*; optional borrowed callback argument, alive while used.
+    \return U8; 1 on success, 0 for invalid connection/state.
+ */
+SHARKSSL_API U8 SharkSslCon_setALPNFunctionEx(SharkSslCon *o, ALPNFunctionEx func, void *pvoid);
 #endif
+
+/** Inspect the selected ALPN bytes without assuming string termination.
+    For clients this supports both list setters and borrows the configured list.
+    For servers it supports #SharkSslCon_setALPNFunctionEx only, using library
+    storage valid until the next handshake, setting replacement or destruction.
+    A selection during handshake processing does not establish peer identity
+    or handshake completion. The legacy server selector has no retained result.
+    \param o SharkSslCon*; connection, or NULL for no selection.
+    \param protocolLen U8*; required output, set to zero when none is selected.
+    \return const U8*; borrowed protocol bytes, or NULL; never free the result.
+ */
+SHARKSSL_API const U8 *SharkSslCon_getALPNProtocolEx(SharkSslCon *o, U8 *protocolLen);
 #endif  /* SHARKSSL_ENABLE_ALPN_EXTENSION */
 
-#if ((SHARKSSL_SSL_SERVER_CODE || SHARKSSL_SSL_CLIENT_CODE) && \
-     SHARKSSL_ENABLE_SELECT_CIPHERSUITE)
+#if ((SHARKSSL_SSL_SERVER_CODE || SHARKSSL_SSL_CLIENT_CODE) && SHARKSSL_ENABLE_SELECT_CIPHERSUITE)
 /** This function enables you to limit the number of ciphers at
     runtime. Cipher suites can be enabled/disabled at compile time, but
     your application may require that you also allow only specific ciphers
@@ -1862,8 +2184,13 @@ typedef enum
 } sharkssl_PEM_RetVal;
 
 
-/** Create a SharkSslCert certificate by using a certificate and key
-    * in PEM format.
+/** Create a SharkSslCert from PEM data. In a PSA consumer build, if keyPEM
+    is NULL and certPEM is present, the result contains the public
+    certificate chain and its public key, and SHARKSSL_PEM_OK_PUBLIC is returned.
+    The caller owns the allocated result and must release it after SharkSSL no longer
+    references it. A private key remains required for native TLS signing;
+    a public-only result can be paired with a PSA signing key by using
+    SharkSsl_addCertificatePSA.
 
     example:
 
@@ -1894,7 +2221,76 @@ SHARKSSL_API sharkssl_PEM_RetVal sharkssl_PEM(
    const char *certPEM, const char *keyPEM, 
    const char *passphrase, SharkSslCert *sharkSslCert);
 
+/**
+ * Convert PEM data using an explicit passphrase length.
+ *
+ * Like sharkssl_PEM(), but the passphrase may contain NUL bytes and does
+ * not need a terminator. passphraseLen is public; sharkssl_PEM() obtains
+ * this length by scanning its NUL-terminated passphrase.
+ * PEM labels, whitespace, encoded length and ASN.1 structure are public
+ * format information. Native encrypted AES keys are decrypted with the
+ * constant-time software AES.
+ *
+ * \param certPEM const char *; NUL-terminated PEM certificate or certificate
+ * chain, or NULL for key-only conversion. Borrowed for this call.
+ * \param keyPEM const char *; NUL-terminated PEM public or private key,
+ * borrowed for this call. Required except when a PSA consumer converts a
+ * certificate chain without a private key; that case requires certPEM.
+ * Native conversion with certPEM requires a private key.
+ * \param passphrase const char *; passphraseLen readable password bytes for
+ * an encrypted key. May be NULL only when passphraseLen is 0. Borrowed for
+ * this call; embedded NUL bytes are included in the password.
+ * \param sharkSslCert SharkSslCert *; required pointer to the result variable.
+ * The caller owns any allocated result. Keep a successful result alive while
+ * SharkSSL references it, then release it with baFree(). On failure, discard
+ * and free any non-NULL result; an error does not always clear this pointer.
+ * \param passphraseLen U16; password length in bytes, 0 through 65535. Use 0
+ * with a NULL passphrase. No default.
+ * \return sharkssl_PEM_RetVal: SHARKSSL_PEM_OK (0) for a private-key result,
+ * SHARKSSL_PEM_OK_PUBLIC (1) for a public-only result, or a negative
+ * SHARKSSL_PEM_* error. Check both success codes explicitly.
+ */
+SHARKSSL_API sharkssl_PEM_RetVal sharkssl_PEMEx(const char *certPEM, const char *keyPEM,
+                                                const char *passphrase, SharkSslCert *sharkSslCert, 
+                                                U16 passphraseLen);
+
 #if SHARKSSL_ENABLE_ENCRYPTED_PKCS8_SUPPORT
+/**
+ * Derive a key with PBKDF2-HMAC using an explicit password length.
+ *
+ * The password may contain NUL bytes and does not need a terminator.
+ * Work depends on the public password, salt and output lengths, hash, and
+ * iteration count, not password bytes. sharkssl_PEM_PBKDF2() instead obtains
+ * the password length with strlen(). PSA builds use the selected provider.
+ * Requires SHARKSSL_ENABLE_PEM_API=1 and
+ * SHARKSSL_ENABLE_ENCRYPTED_PKCS8_SUPPORT=1.
+ *
+ * \param dk U8 *; required caller-owned writable buffer of at least dkLen
+ * bytes. Receives the derived key on success. Do not overlap it with the
+ * password or salt. Discard its contents on failure.
+ * \param passphrase const char *; required readable password buffer, borrowed
+ * for this call. Supply a non-NULL pointer even for a zero-length password.
+ * \param salt const char *; saltLen readable salt bytes, borrowed for this
+ * call. May be NULL when saltLen is 0. No terminator is needed.
+ * \param saltLen U32; salt length in bytes, including zero. No default.
+ * \param iterations U32; iteration count, 1 through 4294967295. No default.
+ * \param passphraseLen U16; password length in bytes, 0 through 65535,
+ * including embedded NUL bytes. No default.
+ * \param dkLen U16; derived-key length in bytes, 1 through 65535. No default.
+ * \param hashID U8; enabled HMAC hash identifier. Native builds accept
+ * SHARKSSL_HASHID_MD5, SHARKSSL_HASHID_SHA1, SHARKSSL_HASHID_SHA256,
+ * SHARKSSL_HASHID_SHA384, or SHARKSSL_HASHID_SHA512 when the corresponding
+ * hash is enabled. PSA consumers accept SHA-1, SHA-224, SHA-256, SHA-384, or
+ * SHA-512 identifiers when enabled and supported by the provider; MD5 is
+ * not accepted. No default.
+ * \return int: 0 on success; -1 for invalid input, an unavailable hash,
+ * or a hash/provider operation failure. Early input rejection can leave
+ * dk unchanged; do not assume that every failure erases it.
+ */
+SHARKSSL_API int sharkssl_PEM_PBKDF2Ex(U8 *dk, const char *passphrase, const char *salt,
+                                       U32 saltLen, U32 iterations, U16 passphraseLen, 
+                                       U16 dkLen, U8 hashID);
+
 /** sharkssl_PEM_PBKDF2 (output, passphrase, salt, salt_len, iterations, dkLen, hashID)
     Derives a key from a passphrase using the PBKDF2 algorithm as specified in RFC 8018 section 5.2.
 
@@ -2076,13 +2472,15 @@ SHARKSSL_API void SharkSslRSAKey_free(SharkSslRSAKey key);
      SharkSslRSAKey_create and which contains the generated private
      RSA key; the key is represented in the SharkSSL format.
 
-    \param keyLength key length in bits, valid values: 1024,
-     2048, 4096; other key length are not currently supported for
-     certificate creation. 
+    \param keyLength U16; requested key length in bits, from 128 through
+     4096, divisible by twice SHARKSSL_BIGINT_WORDSIZE. This includes
+     2048, 3072 and 4096 bits. These are input-validation limits, not a
+     security recommendation; select a key size meeting your application
+     policy and certificate profile.
 
     \return the number of allocated bytes if the key creation was
     successful. A negative value is returned on error --
-    e.g. allocation error.  They key is in a binary format that can be
+    e.g. allocation error.  The key is in a binary format that can be
     saved to RAM or Flash by saving the returned allocated number of
     bytes starting at the address pointed to by 'privKey'
 
@@ -2206,7 +2604,7 @@ SHARKSSL_API sharkssl_RSA_RetVal sharkssl_RSA_PKCS1V1_5_verify_hash(
     \param in the ciphertext (must be in RAM since ITS CONTENT WILL BE MODIFIED)
 
     \param len is the length/size of parameter 'in'. This length must be
-    exactly #SharkSslRSAKey_size(privkey).
+    exactly \ref SharkSslRSAKey_size "SharkSslRSAKey_size(privkey)".
 
     \param hashID an identifier for the digest function used 
     Allowed values are:
@@ -2235,14 +2633,14 @@ SHARKSSL_API sharkssl_RSA_RetVal sharkssl_RSA_private_decrypt_OAEP(
     \param in the cleartext (not required to be in RAM)
 
     \param len is the length/size of parameter 'in'. This length must be
-    not greater than #SharkSslRSAKey_size(pubkey) - (2 * labelLen) - 2.
+    not greater than \ref SharkSslRSAKey_size "SharkSslRSAKey_size(pubkey)" - (2 * labelLen) - 2.
 
     \param hashID an identifier for the digest function used 
     Allowed values are:
         SHARKSSL_HASHID_SHA1
 
     \param out the encrypted cleartext is copied to this buffer. The
-    size of this buffer must be #SharkSslRSAKey_size(pubkey)
+    size of this buffer must be \ref SharkSslRSAKey_size "SharkSslRSAKey_size(pubkey)"
 
     \param label is an optional label per RFC 8017 sec. 7.1.1. Use
     null string when empty.
@@ -2329,16 +2727,21 @@ SHARKSSL_API sharkssl_RSA_RetVal sharkssl_RSA_public_decrypt(
  * BRAINPOOLPxxxR1 - RFC 7027 section 2
  * CURVE25519,448  - RFC 8446 section 4.2.7
  */
-#define SHARKSSL_EC_CURVE_ID_SECP256R1        23
-#define SHARKSSL_EC_CURVE_ID_SECP384R1        24
-#define SHARKSSL_EC_CURVE_ID_SECP521R1        25
-#define SHARKSSL_EC_CURVE_ID_BRAINPOOLP256R1  26
-#define SHARKSSL_EC_CURVE_ID_BRAINPOOLP384R1  27
-#define SHARKSSL_EC_CURVE_ID_BRAINPOOLP512R1  28
-#define SHARKSSL_EC_CURVE_ID_CURVE25519       29
-#define SHARKSSL_EC_CURVE_ID_CURVE448         30
+#define SHARKSSL_EC_CURVE_ID_SECP256R1             23
+#define SHARKSSL_EC_CURVE_ID_SECP384R1             24
+#define SHARKSSL_EC_CURVE_ID_SECP521R1             25
+#define SHARKSSL_EC_CURVE_ID_BRAINPOOLP256R1       26
+#define SHARKSSL_EC_CURVE_ID_BRAINPOOLP384R1       27
+#define SHARKSSL_EC_CURVE_ID_BRAINPOOLP512R1       28
+#define SHARKSSL_EC_CURVE_ID_CURVE25519            29
+#define SHARKSSL_EC_CURVE_ID_CURVE448              30
 
-#define SHARKSSL_X25519_KEY_LEN               32
+/* RFC 8734 TLS 1.3 NamedGroup IDs for Brainpool key shares */
+#define SHARKSSL_EC_CURVE_ID_BRAINPOOLP256R1TLS13  31
+#define SHARKSSL_EC_CURVE_ID_BRAINPOOLP384R1TLS13  32
+#define SHARKSSL_EC_CURVE_ID_BRAINPOOLP512R1TLS13  33
+
+#define SHARKSSL_X25519_KEY_LEN                    32
 
 
 #if (SHARKSSL_ECC_USE_CURVE25519 && SHARKSSL_ENABLE_X25519_API)
@@ -2417,50 +2820,8 @@ typedef U8* SharkSslECCKey;
  */
 SHARKSSL_API SharkSslECCKey sharkssl_PEM_to_ECCKey(
    const char *PEMKey, const char *passphrase);
+#endif  /* SHARKSSL_ENABLE_PEM_API */
 
-
-#if (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA)
-/** @ingroup SharkSslCertApi
-    Returns the private or public key's "vector size" in bytes.
-    The "vector size" is the size of the key as represented as
-    an array of bytes in the SharkSSL internal proprietary format.
-    This function is useful for key comparison or saving.
- */
-
-SHARKSSL_API U16 SharkSslKey_vectSize(const SharkSslKey key);
-#define SharkSslCert_vectSize(c) SharkSslKey_vectSize((const SharkSslCert)c)
-#define SharkSslCert_vectSize_keyInfo(c, t, p, a, b, x, y) SharkSslKey_vectSize_keyInfo((const SharkSslKey)c, t, p, a, b, x, y)
-#if SHARKSSL_ENABLE_RSA
-#define SharkSslRSAKey_vectSize(k) SharkSslKey_vectSize(k)
-#define SharkSslRSAKey_vectSize_keyInfo(k, t, p, a, b, x, y) SharkSslKey_vectSize_keyInfo((const SharkSslKey)k, t, p, a, b, x, y)
-#endif
-#if SHARKSSL_ENABLE_ECDSA
-#define SharkSslECCKey_vectSize(k) SharkSslKey_vectSize(k)
-#define SharkSslECCKey_vectSize_keyInfo(k, t, p, a, b, x, y) SharkSslKey_vectSize_keyInfo((const SharkSslKey)k, t, p, a, b, x, y)
-#endif
-
-/* return values of function SharkSslKey_vectSize_keyInfo for the parameter keyType */
-#define SHARKSSL_KEYTYPE_RSA     0x00 
-#define SHARKSSL_KEYTYPE_EC      0x02
-
-/** @ingroup SharkSslCertApi
-    Returns the private or public key's "vector size" in bytes.
-    The "vector size" is the size of the key as represented as
-    an array of bytes in the SharkSSL internal proprietary format.
-    Returns 0 if the key is not valid.
-    keyType: return value, either SHARKSSL_KEYTYPE_RSA or SHARKSSL_KEYTYPE_EC
-    isKeyPrivate: 0 if public key, 1 if private key
-    if the keyType is SHARKSSL_KEYTYPE_RSA:
-     d1: pointer to the modulus, a sequence of bytes in big endian format of length d1Len
-     d2: pointer to the exponent, a sequence of bytes in big endian format of length d2Len
-    if the keyType is SHARKSSL_KEYTYPE_EC:
-     d1: pointer to the X coordinate, a sequence of bytes in big endian format of length d1Len
-     d2: pointer to the Y coordinate, a sequence of bytes in big endian format of length d2Len
-    This function is useful to extract info from a key.
- */
-SHARKSSL_API U16 SharkSslKey_vectSize_keyInfo(const SharkSslKey key, U8 *keyType, U8 *isKeyPrivate, U8 **d1, U16 *d1Len, U8 **d2, U16 *d2Len);
-#endif
-#endif
 
 #if SHARKSSL_ENABLE_ECCKEY_CREATE
 
@@ -2511,7 +2872,7 @@ typedef int (*sharkssl_rngfunc)(void *handle, U8 *ptr, U16 len);
 
     \return the number of allocated bytes if the key creation was
      successful. A negative value is returned on error --
-     e.g. allocation error.  They key is in a binary format that can
+     e.g. allocation error.  The key is in a binary format that can
      be saved to RAM or Flash by saving the returned allocated number
      of bytes starting at the address pointed to by 'privKey'
 
@@ -2693,6 +3054,49 @@ SHARKSSL_API sharkssl_ECDSA_RetVal sharkssl_ECDSA_verify_hash(
 /** @} */ /* end group ECC */
 #endif
 
+#if SHARKSSL_HAS_X509
+/** @ingroup SharkSslCertApi
+    Returns the private or public key's "vector size" in bytes.
+    The "vector size" is the size of the key as represented as
+    an array of bytes in the SharkSSL internal proprietary format.
+    This function is useful for key comparison or saving.
+ */
+
+SHARKSSL_API U16 SharkSslKey_vectSize(const SharkSslKey key);
+#define SharkSslCert_vectSize(c) SharkSslKey_vectSize((const SharkSslCert)c)
+#define SharkSslCert_vectSize_keyInfo(c, t, p, a, b, x, y) SharkSslKey_vectSize_keyInfo((const SharkSslKey)c, t, p, a, b, x, y)
+#if SHARKSSL_ENABLE_RSA
+#define SharkSslRSAKey_vectSize(k) SharkSslKey_vectSize(k)
+#define SharkSslRSAKey_vectSize_keyInfo(k, t, p, a, b, x, y) SharkSslKey_vectSize_keyInfo((const SharkSslKey)k, t, p, a, b, x, y)
+#endif
+#if SHARKSSL_ENABLE_ECDSA
+#define SharkSslECCKey_vectSize(k) SharkSslKey_vectSize(k)
+#define SharkSslECCKey_vectSize_keyInfo(k, t, p, a, b, x, y) SharkSslKey_vectSize_keyInfo((const SharkSslKey)k, t, p, a, b, x, y)
+#endif
+
+/* return values of function SharkSslKey_vectSize_keyInfo for the parameter keyType */
+#define SHARKSSL_KEYTYPE_RSA     0x00 
+#define SHARKSSL_KEYTYPE_EC      0x02
+#define SHARKSSL_KEYTYPE_MLDSA   0x06
+
+/** @ingroup SharkSslCertApi
+    Returns the private or public key's "vector size" in bytes.
+    The "vector size" is the size of the key as represented as
+    an array of bytes in the SharkSSL internal proprietary format.
+    Returns 0 if the key is not valid.
+    keyType: return value, either SHARKSSL_KEYTYPE_RSA or SHARKSSL_KEYTYPE_EC
+    isKeyPrivate: 0 if public key, 1 if private key
+    if the keyType is SHARKSSL_KEYTYPE_RSA:
+     d1: pointer to the modulus, a sequence of bytes in big endian format of length d1Len
+     d2: pointer to the exponent, a sequence of bytes in big endian format of length d2Len
+    if the keyType is SHARKSSL_KEYTYPE_EC:
+     d1: pointer to the X coordinate, a sequence of bytes in big endian format of length d1Len
+     d2: pointer to the Y coordinate, a sequence of bytes in big endian format of length d2Len
+    This function is useful to extract info from a key.
+ */
+SHARKSSL_API U16 SharkSslKey_vectSize_keyInfo(const SharkSslKey key, U8 *keyType, U8 *isKeyPrivate, U8 **d1, U16 *d1Len, U8 **d2, U16 *d2Len);
+#endif
+
 
 #if (SHARKSSL_ENABLE_CA_LIST && SHARKSSL_ENABLE_CERTSTORE_API)
 
@@ -2808,9 +3212,12 @@ inline void SharkSsl::terminateCon(SharkSslCon *sslCon) {
    SharkSsl_terminateCon(this, sslCon);
 }
 
-#if (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA)
+#if SHARKSSL_HAS_X509
 inline U8 SharkSsl::addCertificate(SharkSslCert cert) {
    return SharkSsl_addCertificate(this, cert);
+}
+inline U8 SharkSsl::addCertificateEx(SharkSslCert cert, U32 certLen) {
+   return SharkSsl_addCertificateEx(this, cert, certLen);
 }
 #if SHARKSSL_ENABLE_CA_LIST
 inline U8 SharkSsl::setCAList(SharkSslCAList list) {
@@ -2820,7 +3227,7 @@ inline U8 SharkSsl::setCAListEx(SharkSslCAList list, U32 caListLen) {
    return SharkSsl_setCAListEx(this, list, caListLen);
 }
 #endif  /* SHARKSSL_ENABLE_CA_LIST */
-#endif  /* SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA */
+#endif  /* SHARKSSL_HAS_X509 */
 
 #endif  /* __cplusplus */
 

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="..\..\src\SharkSSL.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslBio.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslBioMem.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslErr.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslEvpCipher.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslEvpHash.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslEvpKdf.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslGcmStream.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslHash.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslParams.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslPkey.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslRand.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslTls.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslTlsCredentials.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslTlsFiles.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslTlsIo.c" />
+    <ClCompile Include="..\..\compat\openssl\src\SharkSslOsslX509.c" />
+    <ClCompile Include="..\..\compat\openssl\transport\SharkSslOsslSocket.c" />
+  </ItemGroup>
+</Project>

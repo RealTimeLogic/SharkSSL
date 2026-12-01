@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: RayCrypto-ECDSA.c 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: RayCrypto-ECDSA.c 7050 2026-12-01 19:13:16Z wini $
  *
-*   COPYRIGHT:  Real Time Logic LLC, 2015 - 2026
+ *   COPYRIGHT:  Real Time Logic LLC, 2015 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,14 +29,25 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
- *               http://www.sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
+
+/*
+ * Sign and verify SHA-256 digests with the native ECDSA API, or build the
+ * verification-only path.
+ * Learn streaming hashing, signature buffer sizing, enabled curves and
+ * ownership of converted PEM versus compiled keys. Signing needs an
+ * initialized RNG; use platform entropy and protected keys in a product.
+ * Configuration and related verifier: examples/doc/ecdsa-signatures.md.
+ */
+
 #define _SHARKSSL_C_         /* standalone RayCrypto ECDSA library */
 #include "selib.h"
 #include "SharkSslCrypto.h"  /* SharkSSL.h included by SharkSslCrypto.h */
+#if (!SHARKSSL_ECDSA_ONLY_VERIFY)
+#include "ExampleRng.h"
+#endif
 
 /*
   The private key can be extracted directly from an X.509 ECC private key.
@@ -225,6 +236,11 @@ const U8 sharkSslKey521Sig[141] =
 #endif
 
 
+/*
+ * Verify an existing DER-encoded ECDSA signature against a SHA-256 digest and
+ * print the result. PEM conversion allocates a key that this function
+ * releases; a compiled SharkSSL key is borrowed.
+ */
 static void ECDSA_verify_test(const char *pubKey, U8 *signature, U8 siglen, U8 *sha256digest)
 {
    SharkSslECCKey sharkSslECCKey;
@@ -236,8 +252,10 @@ static void ECDSA_verify_test(const char *pubKey, U8 *signature, U8 siglen, U8 *
    sharkSslECCKey = (SharkSslECCKey)pubKey;
    #endif
 
-   /* verify the signature using the public key*/
-   ret = sharkssl_ECDSA_verify_hash(sharkSslECCKey, signature, siglen, sha256digest, SHARKSSL_SHA256_HASH_LEN);
+   /* The last argument identifies the digest algorithm, not its byte count.
+    * Verify the DER signature using the matching public key.
+    */
+   ret = sharkssl_ECDSA_verify_hash(sharkSslECCKey, signature, siglen, sha256digest, SHARKSSL_HASHID_SHA256);
    if (SHARKSSL_ECDSA_OK == ret)
    {
       printf("signature succesfully verified\n");
@@ -253,7 +271,13 @@ static void ECDSA_verify_test(const char *pubKey, U8 *signature, U8 siglen, U8 *
 }
 
 
-#else  /* SHARKSSL_ECDSA_ONLY_VERIFY */
+#else
+/*
+ * Sign a SHA-256 digest with the private key and verify it with the
+ * corresponding public key. Query signature capacity first, then use the
+ * actual returned length. Converted PEM keys need release; compiled key
+ * arrays remain borrowed.
+ */
 static void ECDSA_test(const char *privKey, const char *pubKey, U8 *sha256digest)
 {
    U16 sl;
@@ -275,8 +299,10 @@ static void ECDSA_test(const char *privKey, const char *pubKey, U8 *sha256digest
       return;
    }
 
-   /* generate a signature of the above message digest, using the private key */
-   ret = sharkssl_ECDSA_sign_hash(sharkSslECCKey, signature, &sl, sha256digest, SHARKSSL_SHA256_HASH_LEN);
+   /* sl starts as buffer capacity. Signing replaces it with the actual DER
+    * length, which can vary; pass that returned length to verification.
+    */
+   ret = sharkssl_ECDSA_sign_hash(sharkSslECCKey, signature, &sl, sha256digest, SHARKSSL_HASHID_SHA256);
    if (SHARKSSL_ECDSA_OK == ret)
    {
       printf("signature succesfully created, length = %d\n", sl);
@@ -297,8 +323,10 @@ static void ECDSA_test(const char *privKey, const char *pubKey, U8 *sha256digest
    sharkSslECCKey = (SharkSslECCKey)pubKey;
    #endif
 
-   /* verify the signature using the public key*/
-   ret = sharkssl_ECDSA_verify_hash(sharkSslECCKey, signature, sl, sha256digest, SHARKSSL_SHA256_HASH_LEN);
+   /* The last argument identifies the digest algorithm, not its byte count.
+    * Verify the DER signature using the matching public key.
+    */
+   ret = sharkssl_ECDSA_verify_hash(sharkSslECCKey, signature, sl, sha256digest, SHARKSSL_HASHID_SHA256);
    if (SHARKSSL_ECDSA_OK == ret)
    {
       printf("signature succesfully verified\n");
@@ -317,6 +345,11 @@ static void ECDSA_test(const char *privKey, const char *pubKey, U8 *sha256digest
 }
 #endif
 
+/*
+ * Hash the message in two chunks and run the enabled P-256/P-521 signature
+ * examples. Signing initializes randomness; the verification-only
+ * configuration needs only the public key, digest and signature.
+ */
 void mainTask(SeCtx* ctx)
 {
    SharkSslSha256Ctx sha256ctx;
@@ -324,10 +357,17 @@ void mainTask(SeCtx* ctx)
    (void)ctx;
    printf("SharkSSL ECDSA demo running...\n\n");
    #if (!SHARKSSL_ECDSA_ONLY_VERIFY)
-   sharkssl_entropy(0x12345678);  /* can be not available if only ECDSA verification compiled */
+   /* Demonstration only. Replace with platform entropy in a product. */
+   if (sharkssl_exampleSeed())
+   {
+      printf("Cannot initialize example RNG.\n");
+      return;
+   }
    #endif
 
-   /* calculate a message digest using SHA256 */
+   /* Hash the message bytes in order, without the C string terminators.
+    * Streaming chunks produces the same digest as hashing "HelloWorld" once.
+    */
    SharkSslSha256Ctx_constructor(&sha256ctx);
    SharkSslSha256Ctx_append(&sha256ctx, (U8*)"Hello", 5);
    SharkSslSha256Ctx_append(&sha256ctx, (U8*)"World", 5);
@@ -373,6 +413,10 @@ void mainTask(SeCtx* ctx)
 }
 
 #if  HOST_PLATFORM == 1
+/*
+ * Run the native ECDSA demonstration on a host. It operates on local data and
+ * does not open a network connection.
+ */
 int main()
 {
    mainTask(0);

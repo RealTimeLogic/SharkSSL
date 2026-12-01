@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: AWS-MQTT.c 5853 2026-08-17 09:48:31Z gianluca $
+ *   $Id: AWS-MQTT.c 7050 2026-12-01 19:13:16Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2018 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -31,26 +31,19 @@
  *
  *               https://realtimelogic.com
  ****************************************************************************
+ */
 
- This AWS example is designed for the steps outlined in the following video:
- https://youtu.be/6w9a6y_-T2o
+/*
+ * Connect a device to AWS IoT Core using MQTT and a client certificate.
+ * Learn the difference between broker trust and device identity, file versus
+ * embedded credentials, topic operations and reconnects. Set the endpoint,
+ * unique client ID and account policy before running.
+ * Credential filenames and build steps: examples/doc/aws-iot.md.
+ */
 
- Follow the exact steps in the video (except running start.sh and the
- python code), download the connect_device_package.zip, unzip, open
- start.sh, and set the macro AWS_IOT_MQTT_HOST below to the hostname
- set in start.sh (the hostname is set with the -e argument).
-
- Copy Demo_Thing.cert.pem and Demo_Thing.private.key to the directory
- where you will be executing the compiled software. Optionally embed the
- certificate and key by converting the certificate/key combo to a
- SharkSSL certificate, ref:
- https://realtimelogic.com/ba/doc/en/C/shark/md_md_Certificate_Management.html#SharkSSLCertificate
-
- Download and save the AWS root certificate in the same directory e.g.:
- wget https://www.amazontrust.com/repository/AmazonRootCA1.pem
-*/
 
 #include "SharkMQTT.h"
+#include "ExampleRng.h"
 
 
 /* Customer specific MQTT HOST. */
@@ -58,9 +51,9 @@
 
 /* MQTT client ID should be unique for every device */
 #define AWS_IOT_MQTT_CLIENT_ID         "basicPubSub"
-/* You must have a policy for these two topics, which you do if you
- * follow the video instructions: https://youtu.be/6w9a6y_-T2o
-*/
+/* Configure an AWS IoT policy that permits this client ID to connect,
+ * subscribe to these topics and publish/receive their messages.
+ */
 #define AWS_TST_TOPIC_1                 "topic_1"
 #define AWS_TST_TOPIC_2                 "topic_2"
 
@@ -86,7 +79,7 @@
 #endif
 #endif
 
-/* Reading certificates and key from file system */
+/* File-based credentials use paths relative to the working directory. */
 #if EMBED_CERTIFICATES
 /* The signer of the broker's certificate:
    SharkSSLParseCAList AmazonRootCA1.pem > AmazonRootCA1.h
@@ -106,7 +99,6 @@
 #endif
 
 #include <stdio.h>
-#include <stddef.h>
 #include <sys/stat.h>
 
 /****************************************************************************
@@ -117,7 +109,9 @@
 
 #if HOST_PLATFORM
 
-/* Macro xprintf redirects to this function.
+/*
+ * Route example and socket-library diagnostics to the host console. A device
+ * port can replace this output hook with its serial console or logging API.
  */
 void _xprintf(const char* fmt, ...)
 {
@@ -128,6 +122,10 @@ void _xprintf(const char* fmt, ...)
 }
 
 #ifndef NO_MAIN
+/*
+ * Initialize host networking and start the AWS IoT task. Endpoint, topics,
+ * credentials and account policy must be configured before running.
+ */
 int main()
 {
 #ifdef _WIN32
@@ -143,6 +141,11 @@ int main()
 #endif /* HOST_PLATFORM */
 
 #if EMBED_CERTIFICATES == 0
+/*
+ * Read a credential file into newly allocated memory and return its byte
+ * count through bufSize. On success the caller owns the returned buffer and
+ * releases it with baFree; NULL reports a loading failure.
+ */
 static char* readFile(const char* filename, U32* bufSize)
 {
    char* buf;
@@ -151,7 +154,7 @@ static char* readFile(const char* filename, U32* bufSize)
    if(!fp || stat(filename, &fstat))
    {
       xprintf(("Cannot open %s.\n"
-               "Make sure the file is in the executable directory!\n",
+               "Make sure the file is in the working directory!\n",
                filename));
       return 0;
    }
@@ -171,11 +174,12 @@ static char* readFile(const char* filename, U32* bufSize)
  **************************----------------------****************************
  ****************************************************************************/
 
-/* Keeps connecting until a connection is successful or until a non
-   recoverable error occurs. The function returns a SharkSslCon object
-   on success. The function returns NULL if a non recoverable error
-   occurs.
-*/
+/*
+ * Connect to the AWS MQTT endpoint with the configured client identity and
+ * broker trust policy. Port 443 also negotiates the application protocol with
+ * ALPN. Return a live TLS connection for the caller to release, or NULL when
+ * this attempt cannot continue.
+ */
 static SharkSslCon*
 connect2broker(SharkMQTT* mqtt, SharkSsl* ssl)
 {
@@ -194,6 +198,9 @@ connect2broker(SharkMQTT* mqtt, SharkSsl* ssl)
          return 0;
       }
 #if (AWS_IOT_MQTT_PORT == 443)
+      /* Port 443 can serve several protocols. ALPN advertises the supported
+       * AWS application protocols during TLS negotiation.
+       */
       SharkSslCon_setALPNProtocols(scon, "x-amzn-http-ca,x-amzn-mqtt-ca");
 #endif
       status = SharkMQTT_connect(mqtt,
@@ -306,11 +313,11 @@ connect2broker(SharkMQTT* mqtt, SharkSsl* ssl)
 }
 
 
-/* The example's main process loop. The function is called after
-   function connect2broker establishes a persistent MQTT
-   connection. This function does not return unless the persistent
-   MQTT connection breaks (on network error).
-*/
+/*
+ * Subscribe, publish messages on receive timeouts and report incoming MQTT
+ * data. Subscription changes illustrate topic routing. Return on a
+ * connection/protocol error so the outer loop can disconnect and retry.
+ */
 static void
 processLoop(SharkMQTT* mqtt, SharkSslCon* scon)
 {
@@ -410,6 +417,12 @@ processLoop(SharkMQTT* mqtt, SharkSslCon* scon)
 }
 
 #if EMBED_CERTIFICATES == 0
+/*
+ * Convert the device PEM certificate/key pair and attach the resulting
+ * identity to the shared TLS configuration. Return zero on success or -1 on
+ * failure. The attached identity must outlive that configuration; this
+ * example retains it for the application lifetime.
+ */
 static int addAWSCert(SharkSsl* shark)
 {
    SharkSslCert sharkCert;
@@ -437,15 +450,11 @@ static int addAWSCert(SharkSsl* shark)
 #endif
 
 /*
-  The mainTask is the entry function for the AWS example. The
-  function creates a SharkSSL instance and sets the X.509 CA
-  certificate (for broker authentication) and sets the client
-  certificate for client authentication by the broker.
-
-  The function stays in a forever loop, connecting and reconnecting on
-  network errors. The loop terminates if function connect2broker
-  signals an unrecoverable error.
-*/
+ * Load broker trust and the device identity, construct the MQTT workspace and
+ * manage reconnects. The trust anchor authenticates AWS; the client
+ * certificate authenticates this device to AWS. Keep both available while
+ * connections use them.
+ */
 void
 mainTask(SeCtx* ctx)
 {
@@ -461,6 +470,13 @@ mainTask(SeCtx* ctx)
 #endif
    (void)ctx;
 
+   /* Demonstration only. Replace with platform entropy in a product. */
+   if (sharkssl_exampleSeed())
+   {
+      xprintf(("Cannot initialize example RNG.\n"));
+      return;
+   }
+
    SharkSsl_constructor(&sharkSsl,
                         SharkSsl_Client, /* Two options: client or server */
                         0,      /* Not using SSL cache */
@@ -468,10 +484,13 @@ mainTask(SeCtx* ctx)
                         8000);   /* outBuf size: Fixed */
 
 
+/* These are two different trust directions: the CA list authenticates
+ * the broker, while the certificate/private key identify this device to it.
+ */
 #if EMBED_CERTIFICATES
-   /* SharkSSLParseCAList aws-iot-rootCA.crt > aws-iot-rootCA.h */
+   /* SharkSSLParseCAList AmazonRootCA1.pem > AmazonRootCA1.h */
    SharkSsl_setCAList(&sharkSsl, sharkSslCAList);
-   /* SharkSSLParseCert.exe aws.pem aws.key >aws-certificate.h */
+   /* SharkSSLParseCert Demo_Thing.cert.pem Demo_Thing.private.key >DemoThingCert.h */
    SharkSsl_addCertificate(&sharkSsl,sharkSslRSACert);
 #else
    SharkSslCertStore_constructor(&certStore);
@@ -486,8 +505,6 @@ mainTask(SeCtx* ctx)
    if(addAWSCert(&sharkSsl)) return;
 #endif
 
-   /* It is very important to seed the SharkSSL RNG generator */
-   sharkssl_entropy(baGetUnixTime() ^ (ptrdiff_t)&sharkSsl);
    SharkMQTT_constructor(&mqtt, mqttBuf, sizeof(mqttBuf));
    SharkMQTT_setCtx(&mqtt, ctx);  /* Required for non RTOS env. */
    for(;;) /* Connect - reconnect loop */
@@ -498,6 +515,9 @@ mainTask(SeCtx* ctx)
          break;
       }
       processLoop(&mqtt, scon);
+      /* Disconnect the protocol/socket before releasing the TLS connection.
+       * The next attempt creates fresh connection state.
+       */
       SharkMQTT_disconnect(&mqtt);
       SharkSsl_terminateCon(&sharkSsl, scon);
    }

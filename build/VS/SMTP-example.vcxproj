@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{390805EE-B0FF-5A5A-B9DB-81108D743381}</ProjectGuid>
+  </PropertyGroup>
+  <Import Project="SharkSSL.props" />
+  <ItemGroup>
+    <ClCompile Include="..\..\examples\SMTP-example.c" />
+    <ClCompile Include="..\..\src\SMTP\SMTP.c" />
+    <ClCompile Include="..\..\src\SMTP\BufPrint.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="SharkSSL.vcxproj">
+      <Project>{ED15C0E2-0B3A-59C2-88C3-2F23B10F53D9}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

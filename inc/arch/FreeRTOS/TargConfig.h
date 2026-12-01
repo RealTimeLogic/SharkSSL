@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 5990 2026-09-12 08:22:21Z gianluca $
+ *   $Id: TargConfig.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2015 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,21 +29,11 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
- *               http://www.sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 #ifndef _SharkSsl_TargConfig_h
 #define _SharkSsl_TargConfig_h
-
-#if !defined(B_LITTLE_ENDIAN) && !defined(B_BIG_ENDIAN)
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-#define B_LITTLE_ENDIAN
-#elif __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-#define B_BIG_ENDIAN
-#endif
-#endif
 
 #ifdef ESP_PLATFORM
 #include <freertos/FreeRTOS.h>
@@ -131,7 +121,18 @@ typedef signed   long long S64;
 typedef U8 BaBool;
 
 
-#define baGetUnixTime()    (U32)(((U64)xTaskGetTickCount() * (U64)portTICK_PERIOD_MS) / 1000)
+/* Application clock: advancing seconds, with UTC Unix time required when
+ * SHARKSSL_CHECK_DATE is enabled. Repeated reads must not advance the clock.
+ * Supply this function, or define baGetUnixTime before including this header
+ * to map it to an application-declared function with the same contract.
+ */
+#ifndef baGetUnixTime
+extern
+#ifdef __cplusplus
+"C"
+#endif
+U32 baGetUnixTime(void);
+#endif
 
 #if !configUSE_MUTEXES
 #error Set configUSE_MUTEXES in FreeRTOS.h

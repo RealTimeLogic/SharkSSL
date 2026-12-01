@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: MSLib.c 6042 2026-09-17 05:36:34Z wini $
+ *   $Id: MSLib.c 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,11 +29,12 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
-*/
+ */
 
 #include "MSLib.h"
+#include "../WsHandshake.ch"
 #include <ctype.h>
 
 /* Default end of HTTP respons */
@@ -60,46 +61,7 @@ msCpAndInc(U8* dest, int* dlen, const U8* src, int slen)
 U8*
 msB64Encode(U8* dest, int* dlen, const U8* src, int slen)
 {
-   static const char b64alpha[] = {
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-   };
-   int maxlen;
-   if(!dest) return 0;
-   maxlen = *dlen;
-   while( slen >= 3 )
-   {
-      maxlen -= 4;
-      if(maxlen < 0) return 0;
-      *dest++ = b64alpha[*src>>2];
-      *dest++ = b64alpha[(*src&0x03)<<4 | src[1]>>4];
-      *dest++ = b64alpha[(src[1]&0x0F)<<2 | src[2]>>6];
-      *dest++ = b64alpha[src[2] & 0x3F];
-      slen -= 3;
-      src += 3;
-   }
-   switch(slen)
-   {
-      case 2:
-         maxlen -= 4;
-         if(maxlen < 0) return 0;
-         *dest++ = b64alpha[src[0]>>2];
-         *dest++ = b64alpha[(src[0] & 0x03)<<4 | src[1]>>4];
-         *dest++ = b64alpha[(src[1] & 0x0F)<<2];
-         *dest++ = (U8)'=';
-         break;
-
-      case 1:
-         maxlen -= 4;
-         if(maxlen < 0) return 0;
-         *dest++ = b64alpha[src[0]>>2];
-         *dest++ = b64alpha[(src[0] & 0x03)<<4];
-         *dest++ = (U8)'=';
-         *dest++ = (U8)'=';
-         break;
-
-   }
-   *dlen = maxlen;
-   return dest;
+   return wsBase64Encode(dest, dlen, src, slen);
 }
 
 
@@ -248,7 +210,7 @@ MST_nonSecRead(struct MST* o,U8 **buf,U32 timeout)
 static int
 MST_nonSecWrite(struct MST* o,U8* buf, int len)
 {
-   return se_send(o->sock, buf ? buf : o->u.b.sendBuf, len);
+   return se_sendAll(o->sock, buf ? buf : o->u.b.sendBuf, len);
 }
 
 U8* MST_getSendBufPtr(MST* o)
@@ -289,12 +251,20 @@ MST_read(struct MST* o,U8 **buf,U32 timeout)
 int
 MST_write(struct MST* o,U8* buf, int len)
 {
+   int sent;
+   if(len < 0 || (!buf && len > MST_getSendBufSize(o))) return -1;
 #ifdef MS_SEC
-   return  o->isSecure ?
+   sent = o->isSecure ?
       seSec_write(o->u.sc,o->sock,buf,len) : MST_nonSecWrite(o,buf,len);
 #else
-   return se_send(o->sock, buf ? buf : o->b.sendBuf, len);
+   sent = se_sendAll(o->sock, buf ? buf : o->b.sendBuf, len);
 #endif
+   if(sent != len)
+   {
+      if(se_sockValid(o->sock)) se_close(o->sock);
+      return sent < 0 ? sent : -1;
+   }
+   return sent;
 }
 
 
@@ -496,15 +466,10 @@ MS_webServer(MS* o, WssProtocolHandshake* wph)
          "Upgrade: websocket\r\n"
          "Connection: Upgrade\r\n"
          "Sec-WebSocket-Accept: "}; 
-      static const U8 guid[]={"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"};
-      U8 digest[20];
-      SharkSslSha1Ctx ctx;
-      SharkSslSha1Ctx_constructor(&ctx);
-      SharkSslSha1Ctx_append(&ctx,key,strlen((char*)key));
-      SharkSslSha1Ctx_append(&ctx,guid,sizeof(guid)-1);
-      SharkSslSha1Ctx_finish(&ctx,digest);
+      U8 digest[SHARKSSL_SHA1_HASH_LEN];
+      if(wsAcceptDigest(key, digest)) return MS_ERR_WEBSOCKET_HASH;
       ptr=msCpAndInc(sbuf,&sblen,wsUpgrade,sizeof(wsUpgrade)-1);
-      ptr=msB64Encode(ptr, &sblen, digest, 20);
+      ptr=msB64Encode(ptr, &sblen, digest, sizeof(digest));
       if((ptr=msCpAndInc(ptr,&sblen,(U8*)"\r\n\r\n", 4)) != 0)
          rc=0; /* OK */
       else

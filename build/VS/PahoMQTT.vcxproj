@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{C489A713-A283-5C1A-B1A2-9150547D49F2}</ProjectGuid>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PahoExampleDir>$(MSBuildThisFileDirectory)..\..\integrations\paho-mqtt</PahoExampleDir>
+    <PahoRoot>$(PahoExampleDir)\paho.mqtt.c</PahoRoot>
+    <PahoSrc>$(PahoRoot)\src</PahoSrc>
+    <!-- A standard solution build can run before the optional dependency is cloned. -->
+    <ConfigurationType Condition="!Exists('$(PahoSrc)\MQTTClient.c')">Utility</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="SharkSSL.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IntDir);$(PahoSrc);..\..\compat\openssl\include;..\..\examples\openssl;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ForcedIncludeFiles>$(PahoExampleDir)\PahoConfig.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;PAHO_MQTT_STATIC=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>bcrypt.lib;crypt32.lib;rpcrt4.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <Import Project="SharkSSLOpenSSLSources.props" Condition="'$(ConfigurationType)' != 'Utility'" />
+  <ItemGroup Condition="'$(ConfigurationType)' != 'Utility'">
+    <ClInclude Include="$(PahoExampleDir)\PahoConfig.h" />
+    <ClCompile Include="$(PahoExampleDir)\client.c" />
+    <ClCompile Include="..\..\examples\openssl\HostStartup.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTClient.c" />
+    <ClCompile Include="$(PahoSrc)\SSLSocket.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTTime.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTProtocolClient.c" />
+    <ClCompile Include="$(PahoSrc)\Clients.c" />
+    <ClCompile Include="$(PahoSrc)\utf-8.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTPacket.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTPacketOut.c" />
+    <ClCompile Include="$(PahoSrc)\Messages.c" />
+    <ClCompile Include="$(PahoSrc)\Tree.c" />
+    <ClCompile Include="$(PahoSrc)\Socket.c" />
+    <ClCompile Include="$(PahoSrc)\Log.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTPersistence.c" />
+    <ClCompile Include="$(PahoSrc)\Thread.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTProtocolOut.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTPersistenceDefault.c" />
+    <ClCompile Include="$(PahoSrc)\SocketBuffer.c" />
+    <ClCompile Include="$(PahoSrc)\LinkedList.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTProperties.c" />
+    <ClCompile Include="$(PahoSrc)\MQTTReasonCodes.c" />
+    <ClCompile Include="$(PahoSrc)\Base64.c" />
+    <ClCompile Include="$(PahoSrc)\SHA1.c" />
+    <ClCompile Include="$(PahoSrc)\WebSocket.c" />
+    <ClCompile Include="$(PahoSrc)\Proxy.c" />
+    <ClCompile Include="$(PahoSrc)\StackTrace.c" />
+    <ClCompile Include="$(PahoSrc)\Heap.c" />
+    <!-- Base64 and SHA1 provide Paho's own WebSocket helpers. -->
+    <ClCompile Update="$(PahoSrc)\*.c">
+      <PreprocessorDefinitions Condition="'%(ClCompile.Filename)' != 'Base64' And '%(ClCompile.Filename)' != 'SHA1'">PAHO_WITH_SSL=1;%(ClCompile.PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemGroup>
+  <Target Name="CheckPahoCheckout" BeforeTargets="PrepareForBuild" Condition="'$(ConfigurationType)' == 'Utility'">
+    <PropertyGroup>
+      <PahoCheckoutHelp>Clone eclipse-paho/paho.mqtt.c v1.3.14 into integrations\paho-mqtt\paho.mqtt.c. See integrations\paho-mqtt\README.md.</PahoCheckoutHelp>
+    </PropertyGroup>
+    <Error Condition="'$(BuildingSolutionFile)' != 'true' And '$(BuildingInsideVisualStudio)' != 'true'" Text="$(PahoCheckoutHelp)" />
+    <Message Importance="high" Text="Skipping optional PahoMQTT project. $(PahoCheckoutHelp)" />
+  </Target>
+  <Target Name="GeneratePahoVersionInfo" BeforeTargets="ClCompile" Condition="'$(ConfigurationType)' != 'Utility'"
+          Inputs="$(PahoSrc)\VersionInfo.h.in;$(PahoRoot)\version.major;$(PahoRoot)\version.minor;$(PahoRoot)\version.patch;$(MSBuildProjectFullPath)"
+          Outputs="$(IntDir)VersionInfo.h">
+    <PropertyGroup>
+      <PahoMajor>$([System.IO.File]::ReadAllText('$(PahoRoot)\version.major').Trim())</PahoMajor>
+      <PahoMinor>$([System.IO.File]::ReadAllText('$(PahoRoot)\version.minor').Trim())</PahoMinor>
+      <PahoPatch>$([System.IO.File]::ReadAllText('$(PahoRoot)\version.patch').Trim())</PahoPatch>
+      <PahoVersion>$(PahoMajor).$(PahoMinor).$(PahoPatch)</PahoVersion>
+      <PahoTimestamp>$([System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))</PahoTimestamp>
+      <PahoHeader>$([System.IO.File]::ReadAllText('$(PahoSrc)\VersionInfo.h.in'))</PahoHeader>
+      <PahoHeader>$(PahoHeader.Replace('@PROJECT_VERSION@', '$(PahoVersion)'))</PahoHeader>
+      <PahoHeader>$(PahoHeader.Replace('@PROJECT_VERSION_MAJOR@', '$(PahoMajor)'))</PahoHeader>
+      <PahoHeader>$(PahoHeader.Replace('@PROJECT_VERSION_MINOR@', '$(PahoMinor)'))</PahoHeader>
+      <PahoHeader>$(PahoHeader.Replace('@PROJECT_VERSION_PATCH@', '$(PahoPatch)'))</PahoHeader>
+      <PahoHeader>$(PahoHeader.Replace('@BUILD_TIMESTAMP@', '$(PahoTimestamp)'))</PahoHeader>
+    </PropertyGroup>
+    <ItemGroup>
+      <FileWrites Include="$(IntDir)VersionInfo.h" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntDir)VersionInfo.h" Lines="$(PahoHeader)" Overwrite="true" />
+  </Target>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

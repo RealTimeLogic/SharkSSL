@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslEx.h 5987 2026-09-11 21:42:19Z gianluca $
+ *   $Id: SharkSslEx.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,22 +29,24 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://www.realtimelogic.com
- *               http://www.sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 #ifndef _SharkSslEx_h
 #define _SharkSslEx_h
 
 #include "SharkSSL.h"
 
-/* Macro set if compiled together with BAS */
+/* Macro set for the host-integrated build */
 #ifndef ThreadLib_hpp
 #ifndef BaTime
 #include <time.h>
 typedef time_t BaTime;
 #endif
+#endif
+
+#ifdef __cplusplus
+extern "C" {
 #endif
 
 /** SubjectAltName Iterator */
@@ -60,7 +62,7 @@ SubjectAltNameEnumerator;
 typedef struct SubjectAltName
 {
    U8  *ptr;
-   U16 len;
+   SharkSslSANLen len;
    U8  tag;
 } SubjectAltName;
 
@@ -69,7 +71,7 @@ typedef struct SubjectAltName
 #define SubjectAltName_getPtr(o)   ((o)->ptr)
 #define SubjectAltName_isValid(o)  (NULL != SubjectAltName_getPtr(o))
 
-SHARKSSL_API void SubjectAltNameEnumerator_constructor(SubjectAltNameEnumerator *o, U8 *ptr, U16 len);
+SHARKSSL_API void SubjectAltNameEnumerator_constructor(SubjectAltNameEnumerator *o, U8 *ptr, SharkSslSANLen len);
 SHARKSSL_API void SubjectAltNameEnumerator_getElement(SubjectAltNameEnumerator *o, SubjectAltName *s);
 #define SubjectAltNameEnumerator_nextElement SubjectAltNameEnumerator_getElement
 
@@ -92,10 +94,14 @@ SHARKSSL_API int sharkStrCaseCmp(
    const char *a, int aLen, const char *b, int bLen);
 
 
-/** Certificate subject name/subject alternative name comparison to "name"
+/**
+ * Compare a length-delimited ASCII reference name with the certificate.
+ * Canonical dotted-decimal IPv4 names match only iPAddress SANs. Ambiguous
+ * numeric spellings, non-ASCII names, embedded NULs, and IPv6 text fail
+ * closed. Convert internationalized names to ASCII A-labels before calling.
  */
 SHARKSSL_API int sharkSubjectSubjectAltCmp(
-   const char *cn, U16 cnLen, U8 *subjAltPtr, U16 subjAltLen, const char *name, U16 nameLen);
+   const char *cn, U16 cnLen, U8 *subjAltPtr, SharkSslSANLen subjAltLen, const char *name, U16 nameLen);
 
 /** Converts the expected certificate time string format
     YY[YY]MMDDHHMMSSZ
@@ -158,27 +164,30 @@ typedef enum
 @{
 */
 
-/** Returns the peer's "trust" status and certificate.
-
-    This function extends #SharkSslCon_trustedCA and also checks that
-    the domain name (including any wildcards) matches the domain
-    name. The function also checks the certificate's date if the
-    SharkSSL code is compiled with #SHARKSSL_CHECK_DATE =1.
-
-    \param o the SharkSslCon object
-
-    \param name is the domain name (common name)
-
-    \param cPtr is an optional pointer that will be set to the
-    connections's SharkSslCertInfo object, if provided.
-
-    \returns SharkSslConTrust
-
-    \sa SharkSslConTrust and SharkSslCon_trustedCA
-*/
+/**
+ * Return the peer's trust status and certificate. This function extends
+ * #SharkSslCon_trustedCA with reference-name and optional certificate-date
+ * checks. It accepts DNS names and canonical dotted-decimal IPv4 addresses;
+ * an IP address requires an iPAddress SAN.
+ *
+ * \param o the SharkSslCon object.
+ * \param name the NUL-terminated ASCII reference name used for the connection.
+ * Reject embedded NULs before converting length-delimited input to this C
+ * string. Supply the same canonical identity to the resolver and this
+ * function; SharkSSL does not inspect the connected socket address. IPv6
+ * text is not supported by this comparison API. A NULL name skips identity
+ * matching and must not be used to authenticate a named endpoint.
+ * \param cPtr optional output for the connection's SharkSslCertInfo object.
+ * \returns SharkSslConTrust.
+ * \sa SharkSslConTrust and SharkSslCon_trustedCA.
+ */
 SHARKSSL_API SharkSslConTrust SharkSslCon_trusted(
    SharkSslCon *o, const char *name, SharkSslCertInfo **cPtr);
 
 /** @} */ /* end group SharkSslApi */ 
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

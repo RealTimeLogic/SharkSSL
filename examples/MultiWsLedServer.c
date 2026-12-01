@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: WsLedServer.c 4329 2018-11-26 22:49:59Z wini $
+ *   $Id: MultiWsLedServer.c 7050 2026-12-01 19:13:16Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2020 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,28 +29,36 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
  */
 
+/*
+ * Serve LED controls to concurrent WebSocket connections using host worker
+ * threads.
+ * Learn how connection ownership moves from the accept loop to a worker,
+ * including the socket, TLS state and cleanup. Windows uses _beginthreadex
+ * and POSIX uses pthreads. An RTOS port must supply its task API and
+ * synchronize shared device callbacks.
+ * Build and ownership overview: examples/doc/concurrent-led.md.
+ */
+
+
 
 #include <MSLib.h>
+#include "ExampleRng.h"
 #include "certificates/device_RSA_2048.h"
 #include "ledctrl.h"
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <stddef.h>
 
-#include <process.h> /* Windows _beginthreadex */
-
-/*
-
-  A WsLedServer.c clone which supports concurrent WebSockets.
-  The code uses the Windows thread function _beginthreadex to spawn
-  new threads. Change this to your applicable RTOS primitive.
-*/
-
+/* Run each accepted WebSocket in a host thread. RTOS ports can use a task here. */
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <pthread.h>
+#endif
 
 /****************************************************************************
  **************************-----------------------***************************
@@ -66,12 +74,21 @@
 #ifndef USE_ZIP_FILE
 #include <sys/types.h> 
 #include <sys/stat.h>
+/*
+ * Serve the LED browser resources from www/Led using the connection send
+ * buffer. Return 1 for a found file or 0 for not found. Run the disk-backed
+ * host program from examples/ so the relative path resolves.
+ */
 static int
 fetchPage(void* hndl, MST* mst, U8* path)
 {
    char* ptr;
    FILE* fp;
    struct stat fstat;
+   /* Borrow the send buffer for the path, then for headers and file data.
+    * MST_write with a NULL data pointer sends bytes already in this buffer.
+    * Do not free the buffer or retain its contents across other I/O.
+    */
    U8* sbuf=MST_getSendBufPtr(mst); /* Using zero copy SharkSSL API */
    int sblen=MST_getSendBufSize(mst);
 
@@ -107,13 +124,12 @@ fetchPage(void* hndl, MST* mst, U8* path)
 
 
 
-/* Remove this function and replace with a task/thread that calls
- * function mainTask (Ref-Ta). Note: function mainTask will not return
- * unless the connection cannot be established or if the server wants
- * the connection to close. The caller can for example toggle all
- * LEDs, in an endless loop, if this function returns.
- */
 #ifndef NO_MAIN
+/*
+ * Initialize host networking and start the concurrent LED server. Worker
+ * creation uses Windows or POSIX threads; an RTOS port must replace that
+ * startup and synchronize shared device state.
+ */
 int
 main()
 {
@@ -152,9 +168,10 @@ main()
 extern ZipReader* getLedZipReader(void);
 #endif
 
-/* Sends a a string to the online web-service. The binary format is
- * length (one byte) + non zero terminated string. See command S in the
- * binary protocol format for more information (Ref-Prot).
+/*
+ * Send one WebSocket text message to the connected browser. Return zero on
+ * success or the negative write result so initialization stops if the browser
+ * disconnects.
  */
 static int
 sendString2Browser(MS* ms, const char* str)
@@ -168,9 +185,10 @@ sendString2Browser(MS* ms, const char* str)
 }
 
 
-/* Used at startup when registering the LEDs with the online
- * service. See command R in the binary protocol format for more
- * information (Ref-Prot).
+/*
+ * Send an LED descriptor and its current state as a binary message, followed
+ * by its name as a text message. The browser uses this pair to create one
+ * control. Return zero on success or a negative send error.
  */
 static int
 sendLedInfo2Browser(MS* ms, U8 ledId,
@@ -189,10 +207,11 @@ sendLedInfo2Browser(MS* ms, U8 ledId,
 }
 
 
-/* Send the device name and LED list (Ref-LED) to the online
- * web-service at startup.  This function enables the server to
- * present a LED web page, with LED buttons, that shows the LEDs
- * available in this device.
+/*
+ * Send the device name, all LED descriptors and the end marker to a newly
+ * connected browser. This gives the page enough information to build its
+ * controls before exchanging commands. Propagate send failures to the
+ * connection handler.
  */
 static int
 sendDevInfo2Browser(MS* ms)
@@ -217,7 +236,10 @@ sendDevInfo2Browser(MS* ms)
 }
 
 
-/* Manages the one command the server can send to the device (Ref-Prot).
+/*
+ * Decode the one-byte LED command: the low bits select the LED and the state
+ * bit selects on or off. Return -1 for an unknown command type, otherwise
+ * zero. This decoder does not propagate setLed() failures.
  */
 static int
 manageCommandFromBrowser(U8 cmd)
@@ -230,6 +252,12 @@ manageCommandFromBrowser(U8 cmd)
 }
 
 
+/*
+ * Bind the listener to the configured HTTP or HTTPS port. On a bind failure
+ * reported as -3, try ports 9443 through 9459 so the host demo can run when
+ * the default port is unavailable. Return the socket status; zero means
+ * success.
+ */
 static int
 openServerSock(SOCKET* sock)
 {
@@ -259,7 +287,16 @@ typedef struct {
 } WsArgs;
 
 
+/*
+ * Own one upgraded WebSocket session in a worker thread. On exit, close its
+ * socket, terminate its TLS connection and free WsArgs. The shared SharkSsl
+ * configuration must remain alive until all workers finish.
+ */
+#ifdef _WIN32
 static unsigned __stdcall
+#else
+static void*
+#endif
 runWebSocketServer(void* args)
 {
    int rc;
@@ -303,6 +340,37 @@ runWebSocketServer(void* args)
 }
 
 
+/*
+ * Start a detached worker and transfer ownership of args to it only on
+ * success. Return 1 when the worker owns the connection, or 0 when the caller
+ * must free args and close the connection.
+ */
+static int
+startWebSocketThread(WsArgs* args)
+{
+#ifdef _WIN32
+   uintptr_t thread = _beginthreadex(NULL, 0, runWebSocketServer, args, 0, NULL);
+   if(!thread)
+      return 0;
+   /* Release the Windows thread handle without waiting for the worker.
+    * The worker owns and releases its connection arguments.
+    */
+   CloseHandle((HANDLE)thread);
+#else
+   pthread_t thread;
+   if(pthread_create(&thread, NULL, runWebSocketServer, args))
+      return 0;
+   pthread_detach(thread);
+#endif
+   return 1;
+}
+
+/*
+ * Accept and upgrade connections, then transfer each successful WebSocket to
+ * a worker. This loop retains the shared TLS configuration; workers own their
+ * individual connection state. A shutdown design must wait for workers before
+ * destroying shared state.
+ */
 void
 mainTask(SeCtx* ctx)
 {
@@ -324,6 +392,13 @@ mainTask(SeCtx* ctx)
    wph.fetchPage = fetchPage;
 #endif
 
+   /* Demonstration only. Replace with platform entropy in a product. */
+   if (sharkssl_exampleSeed())
+   {
+      xprintf(("Cannot initialize example RNG.\n"));
+      return;
+   }
+
    MS_constructor(&ms);
    SOCKET_constructor(listenSockPtr, ctx);
    SOCKET_constructor(sockPtr, ctx);
@@ -333,9 +408,9 @@ mainTask(SeCtx* ctx)
       return;
    }
 
-   /* The in buffer (inBuf) can grow dynamically if too small, but we
-    * do not need a large buffer since the client does not send a
-    * certificate, hence the buffer will not need to be larger than 500.
+   /* Start with a small receive buffer; actual TLS messages may require
+    * it to grow. Size the fixed output buffer for the chosen server
+    * identity and handshake, rather than treating these values as limits.
     */
    SharkSsl_constructor(&sharkSsl,
                         SharkSsl_Server,
@@ -346,16 +421,16 @@ mainTask(SeCtx* ctx)
    /* At least one server certificate is required */
    SharkSsl_addCertificate(&sharkSsl, sharkSSL_RTL_device);
 
-   /* It is very important to seed the SharkSSL RNG generator */
-   sharkssl_entropy(baGetUnixTime() ^ (ptrdiff_t)&sharkSsl);
    while(se_accept(&listenSockPtr, INFINITE_TMO, &sockPtr) == 1)
    {
       SharkSslCon* scon = SharkSsl_createCon(&sharkSsl);
       if(scon)
       {
-         /* Keep seeding (make it more secure) */
-         sharkssl_entropy(baGetUnixTime() ^ (ptrdiff_t)scon);
+
          MS_setSharkCon(&ms, scon, sockPtr);
+         /* Zero means HTTP has upgraded to WebSocket. Only then may the
+          * application use WebSocket frames on this connection.
+          */
          if( ! MS_webServer(&ms, &wph) )
          {
             WsArgs* wsArgs = baMalloc(sizeof(WsArgs));
@@ -365,13 +440,19 @@ mainTask(SeCtx* ctx)
                wsArgs->sock = *sockPtr;
                wsArgs->sharkSsl = &sharkSsl;
                wsArgs->scon = scon;
+               /* Rebind the copied protocol state to the worker-owned socket.
+                * The original pointer refers to accept-loop storage that will be reused.
+                */
                MS_setSharkCon(&wsArgs->ms, scon, &wsArgs->sock);
 
                MS_constructor(&ms); /* reset */
 
-               /* runWebSocketServer(wsArgs); in a separate thread */
-               _beginthreadex(NULL,1000, runWebSocketServer, wsArgs, 0, 0);
-               continue; /* Back to accept */
+               /* Transfer ownership only after the thread starts. On failure,
+                * this loop still owns the socket and TLS connection.
+               */
+               if(startWebSocketThread(wsArgs))
+                  continue; /* Back to accept */
+               baFree(wsArgs);
             }
          }
          se_close(sockPtr);
@@ -383,6 +464,6 @@ mainTask(SeCtx* ctx)
          se_close(sockPtr);
       }
    }
-   /* We get here if 'accept' fails. This is probably where you reboot. */
+   /* Listener failure ends this loop; the platform owns restart policy. */
    se_close(listenSockPtr);
 }

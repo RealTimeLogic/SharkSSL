@@ -6,19 +6,20 @@
  * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
  *                                                       /____/
  *
+ *                 SharkSSL Embedded SSL/TLS Stack
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: LED-JSON.c 5839 2026-07-29 13:27:22Z wini $
+ *   $Id: LED-JSON.c 7050 2026-12-01 19:13:16Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2014 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -28,48 +29,22 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://realtimelogic.com
+ *               https://realtimelogic.com
  ****************************************************************************
+ */
 
- Secure version of the M2M LED JSON example. This example requires our JSON
- parser, which can be downloaded from:
- https://realtimelogic.com/products/json/
+/*
+ * Exchange JSON device commands and state over a persistent TLS socket.
+ * Learn streaming parsing, encoding through a send callback and separation of
+ * LED hardware from the message protocol. This requires the Real Time Logic
+ * JSON library; the original SDK Makefile expects JSON/ under the SharkSSL
+ * root.
+ * Build and service setup: examples/doc/json-led.md.
+ */
 
-   * Unzip json.zip in the root of your SharkSSL installation such that
-     the JSON directory is <shark-root>/JSON.
-
-  * Navigate to JSON/inc and delete the file: TargConfig.h
-
-  * Compile the code as shown in the example makefile.
-
-  -----------------------------
-
-  This client M2M C source code example is designed to run on an
-  evaluation board with LEDs that can be controlled by software.
-
-  An introduction to this M2M-LED example can be found on the following page:
-  https://realtimelogic.com/ba/doc/en/C/reference/html/md_en_C_md_JSON.html
-
-  This M2M-LED example connects to and establishes a 
-  persistent socket connection with a web service running on:
-  http://realtimelogic.info/IoT/led/json/
-
-  Use your browser and navigate to the above URL for more information.
-
-  This code is split into two sections:
-    1: The board specific code must be adapted to the hardware and/or
-       LED software API available on the evaluation board.
-    2: The generic code manages the connection with the online service
-       and does not require any porting.
-
-  Note: when you see Ref-XX in the source code below, it means that
-  you can find a reference to this elsewhere in the code. You can
-  use any editor when searching for the other references.
-
- 
-*/
 
 #include <JParser.h>
+#include "ExampleRng.h"
 #include <JDecoder.h>
 #include <JEncoder.h>
 #include <string.h>
@@ -95,13 +70,12 @@
 /* Include the simulated LED environment/functions */
 #include "led-host-sim.ch"
 
-/* Remove this function and replace with a task/thread that calls
- * function mainTask (Ref-Ta). Note: function mainTask will not return
- * unless the connection cannot be established or if the server wants
- * the connection to close. The caller can for example toggle all
- * LEDs, in an endless loop, if this function returns.
- */
 void mainTask(SeCtx* ctx);
+/*
+ * Start the host LED simulator and run the JSON device task. On a board,
+ * replace this entry point with network/task startup and implement the
+ * callbacks declared in ledctrl.h.
+ */
 int
 main()
 {
@@ -142,6 +116,10 @@ main()
  ****************************************************************************/
 
 
+/*
+ * Map a supported LED color to the text used in device-description JSON. The
+ * returned string is static storage and must not be freed.
+ */
 static const char*
 ledType2String(LedColor t)
 {
@@ -238,7 +216,11 @@ typedef struct
                              JParserAllocator_realloc,                  \
                              JParserAllocator_free)
 
-/* Called one time */
+/*
+ * Lend the parser its fixed string buffer when the requested size fits.
+ * Returning NULL rejects an oversized string without allocating heap memory;
+ * the containing object owns the buffer.
+ */
 static void*
 JParserAllocator_malloc(AllocatorIntf* super, size_t* size)
 {
@@ -247,7 +229,11 @@ JParserAllocator_malloc(AllocatorIntf* super, size_t* size)
 }
 
 
-/* Called when the one and only string buffer must grow. */
+/*
+ * Accept a parser buffer-size request only when it still fits the fixed
+ * storage. No allocation or movement occurs, so previously stored bytes
+ * remain in place; NULL signals that the limit was exceeded.
+ */
 static void*
 JParserAllocator_realloc(AllocatorIntf* super, void* memblock, size_t* size)
 {
@@ -258,7 +244,11 @@ JParserAllocator_realloc(AllocatorIntf* super, void* memblock, size_t* size)
 }
 
 
-/* Called when JParser terminates */
+/*
+ * Satisfy the parser allocator interface without freeing the embedded buffer.
+ * Its storage is part of the containing M2MLED object, not a separate heap
+ * allocation.
+ */
 static void
 JParserAllocator_free(AllocatorIntf* super, void* memblock)
 {
@@ -269,10 +259,10 @@ JParserAllocator_free(AllocatorIntf* super, void* memblock)
 
 
 /*
-  BufPrint "flush" callback function used indirectly by JEncoder.
-  The function is called when the buffer is full or if committed.
-  See the reference manual for more information on the BufPrint class.
-*/
+ * Flush the encoder output buffer to the TLS socket and reset its cursor.
+ * Return zero on success or the negative socket error so JEncoder can stop
+ * producing a message for a closed connection.
+ */
 static int
 BufPrint_sockWrite(BufPrint* o, int sizeRequired)
 {
@@ -329,24 +319,22 @@ typedef struct
 } M2MLED;
 
 
-/* Send the device name and LED list (Ref-LED) to the online
- * web-service at startup.  This function enables the server to
- * present a LED web page, with LED buttons, that shows the LEDs
- * available in this device.
+/*
+ * Encode the device name and LED descriptions as the registration message.
+ * Committing flushes the completed JSON to the server, which needs it before
+ * presenting device controls. Return zero on success or -1 on encoding/send
+ * failure.
  */
 static int
 M2MLED_sendDevInfo2Server(M2MLED* o)
 {
-   const char* name;
    int i, ledLen;
    const LedInfo* ledInfo = getLedInfo(&ledLen);
    JEncoder_beginArray(&o->encoder);
    JEncoder_setInt(&o->encoder,'R');
    JEncoder_beginObject(&o->encoder);
    /* Member 1 */
-   JEncoder_setName(&o->encoder,"devname");
-   name=getDevName();
-   JEncoder_setString(&o->encoder,name,strlen(name));
+   JEncoder_set(&o->encoder, "s", "devname", getDevName());
    /* Member 2 */
    JEncoder_setName(&o->encoder,"leds");
    JEncoder_beginArray(&o->encoder);
@@ -365,21 +353,19 @@ M2MLED_sendDevInfo2Server(M2MLED* o)
 
 
 
-/* 
-   Sends command 'S' to server when button clicked
+/*
+ * Encode a local LED change when no incoming JSON object is incomplete.
+ * Return -1 on encoding/send failure; zero also covers an event skipped while
+ * parsing is pending. Queue events in the application if every transition
+ * must be delivered.
  */
 static int
 M2MLED_sendSetLED(M2MLED* o, int ledId, int on)
 {
-   /*
-     It is very unlikely that we would get a "send LED event" from say
-     a button push on the device at the same time as we are in the
-     process of parsing an incoming stream (a non completed
-     object). However, we must ignore the event if this should occur
-     since we use the same buffer for JDecoder and JEncoder. The
-     solution is to use two buffers, one for JDecoder and one for
-     JEncoder, in a system that sends and receives data at the same
-     time.
+   /* This example sends local changes only between incoming JSON
+    * messages. An event is skipped while parsing needs more data.
+    * Queue events if every change must be delivered; input and output
+    * already have separate buffers (inBuf and outBuf).
    */
    if(JParser_getStatus(&o->parser) != JParsStat_NeedMoreData)
    {
@@ -394,8 +380,10 @@ M2MLED_sendSetLED(M2MLED* o, int ledId, int on)
 
 
 /*
-   On idle, sends command 'P' to server
-*/
+ * Send the application keepalive when idle so a silent peer can be detected.
+ * An incomplete incoming JSON object is treated as a stalled exchange. Return
+ * zero on success or -1 to close the connection.
+ */
 static int
 M2MLED_sendPing(M2MLED* o)
 {
@@ -410,12 +398,10 @@ M2MLED_sendPing(M2MLED* o)
 
 
 /*
-  Parser callback designed to manage the following value stream:
-
-  [                 -- start array
-     messageNumber, -- 'A', 'S', or 'C'
-     messageObject  -- Delegated to chained parser callback
-  ]                 -- end array
+ * Decode the outer [messageNumber, messageObject] envelope and delegate
+ * payload fields to JDecoder. Adjust the nesting depth because the decoder
+ * sees only the payload. Return zero to continue or -1 to reject an invalid
+ * message.
  */
 static int
 M2MLED_parserCallback(JParserIntf* super, JParserVal* v, int nLevel)
@@ -481,7 +467,10 @@ M2MLED_parserCallback(JParserIntf* super, JParserVal* v, int nLevel)
 
 
 /*
-  Parse a chunk of data received on the socket stream
+ * Feed received bytes to the streaming parser and act only on completed
+ * messages. A socket read can contain part of a message or several messages.
+ * Return zero to continue, or nonzero when the caller must close the
+ * connection.
  */
 static int
 M2MLED_manage(M2MLED* o, U8* data, U32 dsize)
@@ -544,7 +533,9 @@ M2MLED_manage(M2MLED* o, U8* data, U32 dsize)
 
 
 /*
-  Init the M2MLED container object
+ * Connect the parser, decoder, encoder and fixed buffers to one TLS
+ * connection. The contained objects retain pointers to each other and to sc,
+ * so both containers must outlive message processing.
  */
 static void
 M2MLED_constructor(M2MLED* o, SecCon* sc)
@@ -564,25 +555,14 @@ M2MLED_constructor(M2MLED* o, SecCon* sc)
 }
 
 
-/*
-  This example connects to a web server without requiring a HTTP
-  client library, however, we still need to send a HTTP header since
-  web servers only speak "HTTP". We do not need to do any buffering or
-  parsing; we simply pump the following data out on the connected
-  socket stream (Ref-A).
-
-  The data will be parsed as valid HTTP by the receiving server and
-  the server will then delegate the request to the web-service running
-  on URL "http://SERVERNAME/IoT/led/json/". This service does not send
-  back a HTTP response. Instead, the service on this URL converts (or
-  morphs) the incoming request to a raw and persistent socket
-  connection (Ref-B).
-
-  Notice how easy it is to implement a proprietary password mechanism
-  (Ref-C). The data below includes a "Device-Key", which must match
-  the key used by the online web-service. This data is encrypted if
-  sent over an HTTPS connection, using http://sharkssl.com.
-*/
+/* Select the service with a small HTTP request (Ref-A). That service
+ * takes over the connection and exchanges JSON directly instead of
+ * returning a normal HTTP response (Ref-B). This is an application
+ * protocol, not a general HTTP client.
+ *
+ * Device-Key is a public demonstration credential (Ref-C). TLS protects
+ * it in transit; a product needs its own device authentication policy.
+ */
 static const char httpCmd[] = {
    "GET /IoT/led/json/ HTTP/1.0\r\n" /* Send HTTP GET and path 2 service */
    "Host:" SERVERNAME "\r\n" /* Required since server is multihomed */
@@ -592,10 +572,11 @@ static const char httpCmd[] = {
 
 
 /*
-  The connect2Server function connects to SERVERNAME, sends the
-  HTTP header, and enters a forever loop that can send data to the
-  server and receive data from the server. The socket connection is
-  maintained until the program is closed.  */
+ * Open and authenticate one TLS connection, send the service request, then
+ * process JSON and device events. Release the TLS connection and socket
+ * before returning. The result and retryConCounter control the bounded retry
+ * loop in mainTask.
+ */
 static int
 connect2Server(SeCtx* ctx, SharkSsl* sharkSsl, int* retryConCounter)
 {
@@ -645,37 +626,14 @@ connect2Server(SeCtx* ctx, SharkSsl* sharkSsl, int* retryConCounter)
    else
    {
 #if SHARKSSL_ENABLE_SELECT_CIPHERSUITE == 1
-      /* (Ref-CA)
-        The following construction forces the server to authenticate itself by
-        using an Elliptic Curve Certificate.
-
-        CA_RTL_EC_256.pem is a Certificate Authority (CA) certificate
-        and we use this certificate to validate that we are in fact
-        connecting to realtimelogic.info and not someone pretending to
-        be this server.
-
-        The online server realtimelogic.info has two certificates
-        installed: one standard RSA certificate, which you can see if
-        you navigate to https://realtimelogic.info, and one Elliptic
-        Curve Certificate (ECC).
-
-        The online server is configured to favor the RSA certificate
-        which will be presented to the client unless the client tells
-        the server that it can only use ECC, at which point the server
-        is forced to send its ECC certificate to the client.
-
-        The following construction makes sure we only use ECC by
-        either using a SharkSSL library compiled with ECC support only
-        (no RSA) or by specifically setting a cipher using ECC.
-
-        See the following link for more information:
-        https://realtimelogic.com/ba/doc/en/C/shark/md_md_Certificate_Management.html
+      /* (Ref-CA) Request ECDSA authentication to match this example's
+       * configured ECC trust root. Cipher selection alone does not
+       * authenticate the server; check the handshake trust result below.
       */
       SharkSslCon_selectCiphersuite(
          sc.ssl, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256);
 #endif
-      /* Keep seeding (Make it more secure) */
-      sharkssl_entropy(baGetUnixTime() ^ (ptrdiff_t)sc.ssl);
+
       /* SSL is a client server protocol and we must initiate the
        * connection by sending SSL hello. The following function
        * (in selib.c) performs the initial SSL handshake.
@@ -759,8 +717,10 @@ connect2Server(SeCtx* ctx, SharkSsl* sharkSsl, int* retryConCounter)
 }
 
 
-/* Main task will not return unless the connection to the online
- * server cannot be established (Ref-Ta).
+/*
+ * Create the shared TLS configuration and try the JSON service, with bounded
+ * reconnects after a working exchange. The outer owner destroys the TLS
+ * configuration only after connect2Server has released its connection.
  */
 void
 mainTask(SeCtx* ctx)
@@ -768,14 +728,20 @@ mainTask(SeCtx* ctx)
    SharkSsl sharkSsl;
    int retryConCounter = 0;
 
+   /* Demonstration only. Replace with platform entropy in a product. */
+   if (sharkssl_exampleSeed())
+   {
+      xprintf(("Cannot initialize example RNG.\n"));
+      return;
+   }
+
    SharkSsl_constructor(&sharkSsl,
                         SharkSsl_Client, /* Two options: client or server */
                         0,      /* Not using SSL cache */
                         1400,   /* initial inBuf size: Can grow */
                         2000);   /* outBuf size: Fixed */
    SharkSsl_setCAList(&sharkSsl, sharkSSL_New_RTL_ECC_CA); /* Ref-CA */
-   /* It is very important to seed the SharkSSL RNG generator */
-   sharkssl_entropy(baGetUnixTime() ^ (ptrdiff_t)&sharkSsl);
+
 
    setProgramStatus(ProgramStatus_Starting);
    /* Connect and then reconnect, if possible. */

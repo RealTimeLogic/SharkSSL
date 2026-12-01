@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: WsClientLib.h 6042 2026-09-17 05:36:34Z wini $
+ *   $Id: WsClientLib.h 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2014 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,10 +29,8 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://realtimelogic.com
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
- *
  */
 
 #ifndef _WsClientLib_h
@@ -75,6 +73,9 @@
 #define WSOP_Pong   0x8A
 
 /** @} */ /* end group WebSocketOpcodes */ 
+
+/** TLS peer certificate or reference name was not fully authenticated. */
+#define WSC_TLS_AUTH_FAILED -105
 
 
 
@@ -144,11 +145,18 @@ extern "C" {
   to NULL if it's not required by the server. The Origin header should
   only be required by a server when the request is sent from a
   browser.
-   \return Positive on success: the TLS trust result, or 1 without TLS.
-   Zero or a negative value means the handshake did not complete.
+   \return Positive on success: full TLS trust, or 1 without TLS.
+   Zero or a negative value means the handshake did not complete or the
+   TLS peer was not authenticated (#WSC_TLS_AUTH_FAILED). Configure a trusted CA list before
+   calling this function in TLS mode; enable SHARKSSL_CHECK_DATE with a
+   trusted clock to validate certificate dates.
    Status 101, Upgrade/Connection tokens, and the accept value are checked.
-   The standalone client retains a fixed nonce and mask. It does not validate
-   UTF-8 or support fragmented messages or payload lengths above 65535.
+   Initialize the RNG before the opening handshake, including in plain-socket
+   mode. Each handshake uses a fresh 16-byte nonce and requires
+   SHARKSSL_USE_SHA1=1 to verify the server's accept value. Each outgoing
+   frame obtains its own masking key. An RNG failure stops the request or frame.
+   The standalone client supports unfragmented messages up to 65535 bytes.
+   It does not validate UTF-8.
  */
 int wscProtocolHandshake(WscState* wss,U32 tmo, const char* host,
                          const char* path,const char* origin);
@@ -174,10 +182,8 @@ int wscSendCtrl(WscState* wss, U8 opCode, const U8* buf,int len);
 
 /** Sends a WebSocket close control frame to the server and closes the
     connection.
-    \param wss is the WebSocket state.
-    \param statusCode is a <a target="_blank" href=
-    "http://tools.ietf.org/html/rfc6455#section-7.4">
-    WebSocket status code</a>.
+    \param wss WscState *; required connected WebSocket client state with its socket/send buffer initialized.
+    \param statusCode int; WebSocket close status to encode when nonnegative; negative values represent a local failure.
  */
 int wscClose(WscState* wss, int statusCode);
 

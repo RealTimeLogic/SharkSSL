@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,16 +10,16 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: WsEchoClient.c 5855 2026-08-17 09:51:06Z gianluca $
+ *   $Id: WsEchoClient.c 7050 2026-12-01 19:13:16Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -29,33 +29,24 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
+ */
 
+/*
+ * Exchange console messages with a WebSocket service over a real network
+ * connection.
+ * Learn the HTTP upgrade, incremental frame reads, outgoing messages and idle
+ * pings. Configure the endpoint and trust anchors first. This demo warns on
+ * an unexpected trust result but continues; reject it in an authenticated
+ * product.
+ * Build and endpoint configuration: examples/doc/websocket-client.md.
+ */
 
-Secure WebSocket Example
-
-WebSocket (WS) is a new standard enabling full duplex asynchronous
-communication between a web server and a client and vice versa. WS can
-be used as a base for M2M communication. See the following page for an
-introduction to the protocol: http://en.wikipedia.org/wiki/WebSocket
-
-The example is by default connecting to the WebSocket echo service at
-realtimelogic.info. Compiling the code with ECHO_EX makes the example
-connect to ws.ifelse.io.
-
-The WebSocket service at realtimelogic.info can respond to both RSA
-and ECC clients, but the echo service ws.ifelse.io will only
-respond with an RSA certificate. For this reason, connecting to
-ws.ifelse.io will fail if you have compiled SharkSSL with the
-option to exclude RSA and to only include support for ECC.
-
-The WebSocket service at realtimelogic.info, ELIZA the Psychotherapist:
-https://realtimelogic.info/WS-ELIZA/
-*/
 
 #include "WsClientLib.h"
-#include <stddef.h>
+#include "ExampleRng.h"
+#include <stdio.h>
 
 
 /*
@@ -93,7 +84,9 @@ https://realtimelogic.info/WS-ELIZA/
 /************************* Helper functions ******************************/
 
 
-/* Example code and selib.c use function xprintf.
+/*
+ * Route example and socket-library diagnostics to the host console. A device
+ * port can replace this output hook with its serial console or logging API.
  */
 void _xprintf(const char* fmt, ...)
 {
@@ -127,8 +120,11 @@ reading from the console.
 #define UNIXMODE
 #include <termios.h>
 
-/* UNIX kbhit and getch simulation */
-
+/*
+ * Poll standard input without waiting for a complete line. Temporarily
+ * changing terminal mode lets the network loop notice individual keys, then
+ * restores the terminal settings.
+ */
 static int
 xkbhit()
 {
@@ -149,6 +145,11 @@ xkbhit()
    return set;
 }
 
+/*
+ * Read one console character after the input-ready check. On this POSIX path,
+ * Ctrl-C exits the host program; negative read errors pass back to the
+ * caller.
+ */
 static int
 xgetch(void)
 {
@@ -163,7 +164,10 @@ xgetch(void)
 #endif /* End UNIX kbhit and getch simulation */
 
 
-/* Platform specific function for non blocking keyboard read.
+/*
+ * Return a pending console character, converting carriage return to newline,
+ * or zero when none is ready. Nonblocking input lets the same loop continue
+ * servicing the network.
  */
 static int
 pollkb(void)
@@ -186,6 +190,11 @@ extern int pollkb(void);
 /* Force ECC certificate authentication for ELIZA server
  */
 #if SHARKSSL_ENABLE_SELECT_CIPHERSUITE == 1 && !defined(ECHO_EX)
+/*
+ * Select the ECDHE-ECDSA/ChaCha20 TLS suite for this endpoint configuration.
+ * This requests ECDSA authentication; it does not replace the separate
+ * certificate trust check.
+ */
 static void
 setChaChaCipher(SharkSslCon* scon)
 {
@@ -199,12 +208,11 @@ setChaChaCipher(SharkSslCon* scon)
 
 
 /*
-  The main function connects to a WS echo server, by using the generic
-  WS functions defined above.
-
-  The function connects to the server defined by the macro #WSHOST. See
-  WsClientLib.h for details.
-*/
+ * Connect to the configured WebSocket service and alternate between received
+ * frames and console input. The demo reports an unexpected TLS trust result
+ * as a warning and continues; an authenticated product must reject that
+ * result before sending application messages.
+ */
 void
 mainTask(SeCtx* ctx)
 {
@@ -235,6 +243,13 @@ mainTask(SeCtx* ctx)
 
    SOCKET_constructor(&sock, ctx);
    wss.sock=&sock;
+
+   /* Demonstration only. Replace with platform entropy in a product. */
+   if(sharkssl_exampleSeed())
+   {
+      xprintf(("Cannot initialize WebSocket randomness. Supply a trusted entropy source.\n"));
+      return;
+   }
 
    xprintf(("%s",info));
    /*! [inline doc] */
@@ -282,9 +297,6 @@ mainTask(SeCtx* ctx)
    SharkSsl_setCAList(&sharkSsl, sharkSSL_New_RTL_ECC_CA);
 #endif
    
-   /* It is very important to seed the SharkSSL RNG generator (Ref-seed) */
-   sharkssl_entropy(baGetUnixTime() ^ (ptrdiff_t)&sharkSsl);
-
    if( (sharkSslCon = SharkSsl_createCon(&sharkSsl)) == 0)
       xprintf(("Cannot create SharkSslCon object.\n"));
    else /* We are now connected to the server. */
@@ -294,10 +306,6 @@ mainTask(SeCtx* ctx)
    {
       wss.scon=sharkSslCon;
       setChaChaCipher(sharkSslCon);
-      /* Keep seeding (Make it more secure: Ref-seed) */
-#ifndef WSC_NONSEC
-      sharkssl_entropy(baGetUnixTime() ^ (ptrdiff_t)&sharkSsl);
-#endif
       /* Establish a WS connection */
       if( (status=wscProtocolHandshake(&wss,6000,WSHOST,WSURI,0)) > 0 )
       {
@@ -334,6 +342,9 @@ mainTask(SeCtx* ctx)
                   int len=rc;
                   while(len--)
                      xprintf(("%c", *rbuf++));
+                  /* A read may deliver only part of a frame. Consume each borrowed
+                   * chunk before the next read, and stop only at the frame boundary.
+                   */
                   if(wss.bytesRead == wss.frameLen)
                      break; /* We are done receiving the current frame */
                } while( (rc=wscRead(&wss,&rbuf,10000)) > 0 );
@@ -400,6 +411,10 @@ mainTask(SeCtx* ctx)
 
 #if  HOST_PLATFORM == 1 && !defined(NO_MAIN)
 
+/*
+ * Initialize host networking where required and run the interactive WebSocket
+ * client. Replace console input and startup when adapting it to a device.
+ */
 int main()
 {
 #ifdef _WIN32

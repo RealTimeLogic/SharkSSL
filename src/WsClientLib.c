@@ -1,4 +1,4 @@
-/**
+/*
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -6,21 +6,21 @@
  * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
  *                                                       /____/
  *
- *                    WebSocket Client Library
+ *                 WebSocket Client Library
  *                 SharkSSL Embedded SSL/TLS Stack
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: WsClientLib.c 6042 2026-09-17 05:36:34Z wini $
+ *   $Id: WsClientLib.c 7039 2026-11-30 20:47:43Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2014 - 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC.  This
+ *   the software remain the property of Real Time Logic LLC. This
  *   software may only be used in accordance with the terms and
  *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied.  Any unauthorized use,
+ *   which the software has been supplied. Any unauthorized use,
  *   duplication, transmission, distribution, or disclosure of this
  *   software is expressly forbidden.
  *
@@ -30,11 +30,47 @@
  *   Real Time Logic LLC. reserves the right to modify this software
  *   without notice.
  *
- *               http://sharkssl.com
+ *               https://realtimelogic.com
  ****************************************************************************
-*/
+ */
 
 #include "WsClientLib.h"
+#if !SHARKSSL_USE_SHA1 && !SE_SHA1
+#error The WebSocket opening handshake requires SHARKSSL_USE_SHA1=1
+#endif
+#include "WsHandshake.ch"
+
+static U8*
+wscPrepareSendBuf(WscState* wss)
+{
+   U8* buf;
+#ifdef WSC_DUAL
+   if(!wss->scon) return wss->sendBuf;
+#endif
+   buf = seSec_prepareSendBuf(wss->scon, wss->sock);
+   if(!buf && se_sockValid(wss->sock)) se_close(wss->sock);
+   return buf;
+}
+
+/* The frame is already in the TLS or plain send buffer. */
+static int
+wscWriteAll(WscState* wss, U8* buf, int len)
+{
+   int sent;
+#ifdef WSC_DUAL
+   sent = wss->scon ? seSec_write(wss->scon, wss->sock, 0, len) :
+      se_sendAll(wss->sock, buf, len);
+#else
+   (void)buf;
+   sent = seSec_write(wss->scon, wss->sock, 0, len);
+#endif
+   if(sent != len)
+   {
+      if(se_sockValid(wss->sock)) se_close(wss->sock);
+      return sent < 0 ? sent : -1;
+   }
+   return sent;
+}
 #include <ctype.h>
 #include <stddef.h>
 
@@ -74,7 +110,7 @@ static const U8 httpCmd[] = {
    "Host: www.websocket.org"
    "\r\nOrigin: https://www.websocket.org"
 */
-   "\r\nSec-WebSocket-Key: U2hhcmtTU0xLaWNrc0Fzcw==\r\n"
+   "\r\n"
    "Sec-WebSocket-Version: 13\r\n"
    "Connection: Upgrade\r\n"
    "Upgrade: websocket\r\n"
@@ -134,6 +170,21 @@ msCpAndInc(U8* dest, int* dlen, const U8* src, int slen)
 
 /************************ End helper functions ***************************/
 
+/* RFC 6455 section 4.1. Both Base64 fields are fixed-width on the wire. */
+static int
+wscChallenge(U8 key[24], U8 accept[28])
+{
+   U32 nonce[4];
+   U8 digest[SHARKSSL_SHA1_HASH_LEN];
+   int space = 24;
+   if(sharkssl_rng((U8*)nonce, sizeof(nonce))) return -1;
+   wsBase64Encode(key, &space, (const U8*)nonce, sizeof(nonce));
+   if(wsAcceptDigest(key, digest)) return -1;
+   space = 28;
+   wsBase64Encode(accept, &space, digest, sizeof(digest));
+   return 0;
+}
+
 static int
 wscToken(U8* value, int len, const char* token)
 {
@@ -155,7 +206,7 @@ wscToken(U8* value, int len, const char* token)
 }
 
 static int
-wscResponse(U8* buf, int len)
+wscResponse(U8* buf, int len, const U8 accept[28])
 {
    U8* end=buf+len;
    U8* line;
@@ -178,9 +229,8 @@ wscResponse(U8* buf, int len)
       {
          U8* last=next;
          while(last>value && (last[-1]==' ' || last[-1]=='\t')) last--;
-         /* Expected value for the fixed standalone-client key. */
          if((flags&1) || last-value!=28 ||
-            memcmp(value,"naOAKovbFpel9xG/zUizLVkr910=",28)) return FALSE;
+            memcmp(value,accept,28)) return FALSE;
          flags|=1;
       }
       else if(n==8 && strstrn(line,n,(const U8*)"Upgrade:")==line)
@@ -216,19 +266,20 @@ wscProtocolHandshake(WscState* wss, U32 tmo, const char* host,
    if(!wss->sock)
       return -100;
 
-   /* SSL is a client server protocol and we must initiate the
-    * connection by sending SSL hello. The following function (in
-    * selib.c) performs the initial SSL handshake.  Note: we are not
-    * validating the server cert in this example. See the 'certcheck.c'
-    * example for how to validate the server.
+   /* The caller must configure a trusted CA list on the SharkSsl object.
+    * The reference name is checked before sending the WebSocket request.
     */
    if( 
 #ifdef WSC_DUAL
       wss->scon &&
 #endif
-      (rc = seSec_handshake(wss->scon, wss->sock, tmo, host)) <= 0 )
+      (rc = seSec_handshake(wss->scon, wss->sock, tmo, host)) != SharkSslConTrust_CertCnDate )
    {
-      xprintf(("SSL handshake failed\n"));
+      xprintf(("SSL peer authentication failed\n"));
+      if(rc > 0)
+      {
+         rc = WSC_TLS_AUTH_FAILED;
+      }
    }
    else
    {
@@ -236,27 +287,23 @@ wscProtocolHandshake(WscState* wss, U32 tmo, const char* host,
       static const U8 xp[] = {" HTTP/1.1\r\n"};
       static const U8 xh[] = {"Host: "};
       static const U8 xo[] = {"\r\nOrigin: "};
+      static const U8 keyHeader[] = "\r\nSec-WebSocket-Key: ";
+      U8 key[24], accept[28];
       int sblen;
       U8* sbuf;
 #ifdef WSC_DUAL
-      if(wss->scon)
-      {
-         /* Using zero copy SharkSSL API */
-         sblen=SharkSslCon_getEncBufSize(wss->scon);
-         sbuf=SharkSslCon_getEncBufPtr(wss->scon);
-      }
-      else
+      if(!wss->scon)
       {
          sblen=wss->sendBufLen;
-         sbuf=wss->sendBuf;
-         if(!sblen || !sbuf || !wss->recBufLen || !wss->recBuf)
+         if(!sblen || !wss->sendBuf || !wss->recBufLen || !wss->recBuf)
             return -101;
       }
-#else
-      /* Using zero copy SharkSSL API */
-      sblen=SharkSslCon_getEncBufSize(wss->scon);
-      sbuf=SharkSslCon_getEncBufPtr(wss->scon);
+      else
 #endif
+         sblen=SharkSslCon_getEncBufSize(wss->scon);
+      if(wscChallenge(key, accept)) return -1;
+      sbuf=wscPrepareSendBuf(wss);
+      if(!sbuf) return -1;
       ptr=msCpAndInc(sbuf,&sblen,xg,sizeof(xg)-1);
       hs=rc;
       ptr=msCpAndInc(ptr,&sblen,(U8*)path,0);
@@ -268,16 +315,13 @@ wscProtocolHandshake(WscState* wss, U32 tmo, const char* host,
          ptr=msCpAndInc(ptr,&sblen,xo,sizeof(xo)-1);
          ptr=msCpAndInc(ptr,&sblen,(U8*)origin,0);
       }
+      ptr=msCpAndInc(ptr,&sblen,keyHeader,sizeof(keyHeader)-1);
+      ptr=msCpAndInc(ptr,&sblen,key,sizeof(key));
       ptr=msCpAndInc(ptr,&sblen,httpCmd,sizeof(httpCmd)-1);
       if(!ptr)
          return -102; /* The send buffer is too small */
       /* Send the WebSocket HTTP header */
-#ifdef WSC_DUAL
-      if((rc=(wss->scon ? seSec_write(wss->scon, wss->sock, 0, ptr-sbuf) :
-              se_send(wss->sock, sbuf, ptr-sbuf)) ) < 0)
-#else
-      if((rc=seSec_write(wss->scon, wss->sock, 0, ptr-sbuf)) < 0)
-#endif
+      if((rc=wscWriteAll(wss, sbuf, (int)(ptr-sbuf))) < 0)
       {
          xprintf(("Sending HTTP header failed\n"));
       }
@@ -331,7 +375,7 @@ wscProtocolHandshake(WscState* wss, U32 tmo, const char* host,
          {  /* Parse (validate) server's HTTP response */
             int len=rc;
             ptr=strstrn(buf,len,(const U8*)"\r\n\r\n");
-            if(!ptr || !wscResponse(buf,(int)(ptr-buf)+4))
+            if(!ptr || !wscResponse(buf,(int)(ptr-buf)+4,accept))
                rc=-2;
             else
             {
@@ -372,25 +416,23 @@ wscRawWrt(WscState* wss, U8 opCode,const U8* buf,int len)
    U8* sbuf;
    U8* ptr;
    U8* maskPtr;
-   if(len<0 || len>0xFFFF) return -1;
+   U32 mask;
+   if(len<0 || len>0xFFFF || (len && !buf)) return -1;
+   frameLen = len + (len <= 125 ? 6 : 8);
 #ifdef WSC_DUAL
-   if(wss->scon)
+   if(!wss->scon)
    {
-      if(len+8 > SharkSslCon_getEncBufSize(wss->scon))
+      if(frameLen > wss->sendBufLen)
          return -1;
-      sbuf=SharkSslCon_getEncBufPtr(wss->scon);
    }
    else
-   {
-      if(len+8 > wss->sendBufLen)
-         return -1;
-      sbuf=wss->sendBuf;
-   }
-#else
-   if(len+8 > SharkSslCon_getEncBufSize(wss->scon))
-      return -1; /* Crank up the SharkSSL buffer size or use smaller messages */
-   sbuf=SharkSslCon_getEncBufPtr(wss->scon); /* Using zero copy SharkSSL API */
 #endif
+   if(frameLen > SharkSslCon_getEncBufSize(wss->scon))
+      return -1; /* Crank up the SharkSSL buffer size or use smaller messages */
+   /* Aligned RNG output; mask offsets need not be word aligned. */
+   if(sharkssl_rng((U8*)&mask, sizeof(mask))) return -1;
+   sbuf=wscPrepareSendBuf(wss);
+   if(!sbuf) return -1;
    sbuf[0] = opCode;
    if(len <= 125) /* Standard "Payload len" */
    {
@@ -407,8 +449,7 @@ wscRawWrt(WscState* wss, U8 opCode,const U8* buf,int len)
       frameLen=len+8;
    }
 
-   /* This standalone client retains its fixed-mask policy. */
-   memset(maskPtr,0x55,4);
+   memcpy(maskPtr, &mask, sizeof(mask));
    ptr=maskPtr+4; /* ptr: Payload start */
 
    /* Mask payload data: RFC6455 5.3.  Client-to-Server Masking */
@@ -418,13 +459,7 @@ wscRawWrt(WscState* wss, U8 opCode,const U8* buf,int len)
       *ptr = *buf ^ maskPtr[i&3];
    }
 
-#ifdef WSC_DUAL
-   return wss->scon ? seSec_write(wss->scon, wss->sock, 0, frameLen) :
-      se_send(wss->sock, sbuf, frameLen);
-#else
-   /* We must set length to zero when using the zero copy SharkSSL API */
-   return seSec_write(wss->scon, wss->sock, 0, frameLen);
-#endif
+   return wscWriteAll(wss, sbuf, frameLen);
 }
 
 
@@ -622,7 +657,10 @@ wscRead(WscState* wss, U8 **buf, U32 timeout)
                return wscClose(wss,1000);
             }
             if(wss->frameHeader[0] == WSOP_Ping)
-               wscSendCtrl(wss,WSOP_Pong,ctrlBuf,wss->frameLen);
+            {
+               int sent = wscSendCtrl(wss,WSOP_Pong,ctrlBuf,wss->frameLen);
+               if(sent < 0) return sent;
+            }
             goto L_readMore;
 
          default:  /* Unkown opcode (rsp 1002) or FIN=0 (rsp 1008) */
