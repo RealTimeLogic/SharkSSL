@@ -1,17 +1,17 @@
 # Linux build for the synchronous Eclipse Paho MQTT C client with SharkSSL.
-ROOT = ../..
+ROOT = ../../../..
 PAHO = paho.mqtt.c
 SRC = $(PAHO)/src
 OUT = build
 EXAMPLE = $(OUT)/paho-mqtt
 SHARK_LIB = $(OUT)/libSharkSSLOpenSSL.a
 # Path to this directory from the hosted SharkSSL build.
-INTEGRATION = ../integrations/paho-mqtt
+INTEGRATION = ../compat/openssl/integrations/paho-mqtt
 
 .PHONY: all clean FORCE
 ifeq ($(wildcard $(SRC)/MQTTClient.c),)
 all:
-	@echo "First run this command in integrations/paho-mqtt:"
+	@echo "First run this command in compat/openssl/integrations/paho-mqtt:"
 	@echo "git clone --depth 1 --branch v1.3.14 https://github.com/eclipse-paho/paho.mqtt.c.git paho.mqtt.c"
 	@exit 1
 else

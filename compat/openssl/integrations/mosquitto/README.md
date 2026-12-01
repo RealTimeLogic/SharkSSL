@@ -11,7 +11,7 @@ without spaces. The upstream Makefiles put their objects and executables in
 the extracted source directory. [Mosquitto source archive](https://mosquitto.org/files/source/mosquitto-2.0.21.tar.gz)
 
 ```sh
-bash integrations/mosquitto/build.sh "$HOME/src/mosquitto-2.0.21" "$HOME/build/mosquitto-sharkssl"
+bash compat/openssl/integrations/mosquitto/build.sh "$HOME/src/mosquitto-2.0.21" "$HOME/build/mosquitto-sharkssl"
 ```
 
 To run the same profile directly from the full SDK, point `SHARKSSL_ROOT` at

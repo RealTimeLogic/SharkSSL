@@ -10,13 +10,13 @@ The publisher verifies the broker's identity and connects anonymously, so it nee
 
 ## Clone Paho once
 
-You need [Git](https://git-scm.com/) to clone the source and a local SharkSSL checkout. If needed, follow the [SharkSSL source checkout instructions](../../README.md#build-the-included-examples). You can skip the desktop examples and the [Real Time Logic JSON library](https://github.com/RealTimeLogic/JSON) that the LED example uses to read and write messages. From the **SharkSSL repository root**, clone the Paho version used by all three builds.
+You need [Git](https://git-scm.com/) to clone the source and a local SharkSSL checkout. If needed, follow the [SharkSSL source checkout instructions](../../../../README.md#build-the-included-examples). You can skip the desktop examples and the [Real Time Logic JSON library](https://github.com/RealTimeLogic/JSON) that the LED example uses to read and write messages. From the **SharkSSL repository root**, clone the Paho version used by all three builds.
 
 ```sh
-git clone --depth 1 --branch v1.3.14 https://github.com/eclipse-paho/paho.mqtt.c.git integrations/paho-mqtt/paho.mqtt.c
+git clone --depth 1 --branch v1.3.14 https://github.com/eclipse-paho/paho.mqtt.c.git compat/openssl/integrations/paho-mqtt/paho.mqtt.c
 ```
 
-Build the publisher for [Zephyr](#zephyr-on-the-nxp-frdm-rw612), [Windows](#windows) or [Linux](#linux). All three connect to `broker.emqx.io:8883` by default. SharkSSL checks the broker's hostname and verifies its certificate against the [bundled list of trusted certificate authorities (CAs)](../../examples/CA-list.h).
+Build the publisher for [Zephyr](#zephyr-on-the-nxp-frdm-rw612), [Windows](#windows) or [Linux](#linux). All three connect to `broker.emqx.io:8883` by default. SharkSSL checks the broker's hostname and verifies its certificate against the [bundled list of trusted certificate authorities (CAs)](../../../../examples/CA-list.h).
 
 ## Zephyr on the NXP FRDM-RW612
 
@@ -52,7 +52,7 @@ From the NXP workspace root, build the Zephyr application and its matching secur
 
 ```sh
 export ZEPHYR_BASE="$PWD/zephyr"
-west build -b frdm_rw612/rw612/ns -d build-paho-rw612 "$SHARKSSL_DIR/integrations/paho-mqtt/zephyr"
+west build -b frdm_rw612/rw612/ns -d build-paho-rw612 "$SHARKSSL_DIR/compat/openssl/integrations/paho-mqtt/zephyr"
 ```
 
 1. Leave JP3 open and connect J10 to the computer that will flash the board. J10 is the USB port for the board's [MCU-Link](https://docs.zephyrproject.org/latest/boards/nxp/frdm_rw612/doc/index.html#programming-and-debugging) debug probe.
@@ -86,11 +86,11 @@ At startup the board initializes PSA and synchronizes its clock over the network
 
 Paho checks `/proc/version` during startup, which can produce a single `fs: mount point not found!!` line on Zephyr. The numbered publishes continue. If startup stops at `No initialized UTC clock`, check that the board can reach a time server on UDP port 123.
 
-To use another broker, append `-- -DPAHO_BROKER=ssl://your-broker.example:8883` to the build command and flash again. For a private CA, use [`SharkSSLParseCAList`](https://realtimelogic.com/ba/doc/en/C/shark/certmanagement.html#SharkSSLParseCAList) to convert your trusted CA certificates into a C array. Write its output to [`examples/CA-list.h`](../../examples/CA-list.h) in your SharkSSL checkout before building. The board reads this list from flash.
+To use another broker, append `-- -DPAHO_BROKER=ssl://your-broker.example:8883` to the build command and flash again. For a private CA, use [`SharkSSLParseCAList`](https://realtimelogic.com/ba/doc/en/C/shark/certmanagement.html#SharkSSLParseCAList) to convert your trusted CA certificates into a C array. Write its output to [`examples/CA-list.h`](../../../../examples/CA-list.h) in your SharkSSL checkout before building. The board reads this list from flash.
 
 ## Windows
 
-Install [Visual Studio](https://visualstudio.microsoft.com/vs/), Microsoft's development environment, with **Desktop development with C++** and the [Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/). Open the [Paho project](../../build/VS/PahoMQTT.vcxproj), choose **Release** and **x64**, then press **Ctrl+F5** to build and run. The project also supports Debug and Win32. If you use the main [SharkSSL solution](../../build/VS/SharkSSL.sln), set **PahoMQTT** as the startup project. The solution builds it automatically when the Paho checkout is present.
+Install [Visual Studio](https://visualstudio.microsoft.com/vs/), Microsoft's development environment, with **Desktop development with C++** and the [Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/). Open the [Paho project](../../../../build/VS/PahoMQTT.vcxproj), choose **Release** and **x64**, then press **Ctrl+F5** to build and run. The project also supports Debug and Win32. If you use the main [SharkSSL solution](../../../../build/VS/SharkSSL.sln), set **PahoMQTT** as the startup project. The solution builds it automatically when the Paho checkout is present.
 
 You can also use [MSBuild](https://learn.microsoft.com/en-us/visualstudio/msbuild/msbuild), Visual Studio's command-line build tool. From a Visual Studio Developer Command Prompt at the repository root, build and run the publisher.
 
@@ -104,11 +104,11 @@ build\VS\bin\x64\Release\PahoMQTT.exe
 With the [GNU Make](https://www.gnu.org/software/make/) build tool and the [GCC](https://gcc.gnu.org/) C compiler installed, build and run from the repository root.
 
 ```sh
-make -C integrations/paho-mqtt
-./integrations/paho-mqtt/build/paho-mqtt
+make -C compat/openssl/integrations/paho-mqtt
+./compat/openssl/integrations/paho-mqtt/build/paho-mqtt
 ```
 
-Git ignores the Paho checkout and build outputs. To clean the Linux build, run `make -C integrations/paho-mqtt clean`. This also removes any local broker test credentials in the build directory.
+Git ignores the Paho checkout and build outputs. To clean the Linux build, run `make -C compat/openssl/integrations/paho-mqtt clean`. This also removes any local broker test credentials in the build directory.
 
 ## Watch the messages with Python
 
@@ -116,13 +116,13 @@ The [subscriber script](subscribe.py) uses [Eclipse Paho MQTT Python](https://ec
 
 ```sh
 python -m pip install "paho-mqtt>=2.1,<3"
-python integrations/paho-mqtt/subscribe.py
+python compat/openssl/integrations/paho-mqtt/subscribe.py
 ```
 
 At startup, each publisher generates a random topic suffix, prints its full topic, and starts counting at `#1`. The subscriber listens for `sharkssl/example/+` because the `+` wildcard matches any publisher's suffix. To follow one publisher, use the exact topic from its console in place of the sample topic below.
 
 ```sh
-python integrations/paho-mqtt/subscribe.py sharkssl/example/shark-0123456789abcdef
+python compat/openssl/integrations/paho-mqtt/subscribe.py sharkssl/example/shark-0123456789abcdef
 ```
 
 The publisher prints each message after the broker acknowledges it. The subscriber displays the topic and message together. MQTT quality of service level 1 (QoS 1) allows duplicate deliveries, so you may see the same number twice. The subscriber checks the broker against your computer's trusted CAs and subscribes again if it reconnects. Press **Ctrl+C** to stop the subscriber or a desktop publisher. [C publisher](client.c) · [Python subscriber](subscribe.py)
@@ -136,13 +136,13 @@ build\VS\bin\x64\Release\PahoMQTT.exe ssl://localhost:8883 C:\certs\ca.pem
 ```
 
 ```sh
-./integrations/paho-mqtt/build/paho-mqtt ssl://localhost:8883 /path/to/ca.pem
+./compat/openssl/integrations/paho-mqtt/build/paho-mqtt ssl://localhost:8883 /path/to/ca.pem
 ```
 
 Point the Python subscriber at the same broker and CA.
 
 ```sh
-python integrations/paho-mqtt/subscribe.py --host localhost --port 8883 --ca /path/to/ca.pem
+python compat/openssl/integrations/paho-mqtt/subscribe.py --host localhost --port 8883 --ca /path/to/ca.pem
 ```
 
 ### Try it with a local Mosquitto broker on Linux
@@ -150,8 +150,8 @@ python integrations/paho-mqtt/subscribe.py --host localhost --port 8883 --ca /pa
 [Eclipse Mosquitto](https://mosquitto.org/) is an MQTT broker you can run on your computer. Install it and the [OpenSSL command-line tool](https://docs.openssl.org/3.5/man1/openssl/) to generate the credentials for this test. In a **second terminal**, start at the SharkSSL repository root. Generate a two-day CA and a server certificate for `localhost` under the ignored build directory.
 
 ```sh
-mkdir -p integrations/paho-mqtt/build/local-broker
-cd integrations/paho-mqtt/build/local-broker
+mkdir -p compat/openssl/integrations/paho-mqtt/build/local-broker
+cd compat/openssl/integrations/paho-mqtt/build/local-broker
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
   -subj /CN=Example-CA -addext 'basicConstraints=critical,CA:TRUE' \
   -addext 'keyUsage=critical,keyCertSign' -keyout ca.key -out ca.pem
@@ -177,7 +177,7 @@ mosquitto -c mosquitto.conf -v
 In the original terminal, run the example with the CA you just created.
 
 ```sh
-./integrations/paho-mqtt/build/paho-mqtt ssl://localhost:8883 integrations/paho-mqtt/build/local-broker/ca.pem
+./compat/openssl/integrations/paho-mqtt/build/paho-mqtt ssl://localhost:8883 compat/openssl/integrations/paho-mqtt/build/local-broker/ca.pem
 ```
 
 Press Ctrl+C in the broker terminal when finished. The [Paho source](https://github.com/eclipse-paho/paho.mqtt.c/tree/v1.3.14) and [Paho OpenSSL settings](OpenSSL.md) describe the client and adapter profile.

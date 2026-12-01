@@ -6,7 +6,7 @@ if [[ $# != 2 ]]; then
     exit 2
 fi
 i=$(cd "$(dirname "$0")" && pwd)
-shark=$(cd "${SHARKSSL_ROOT:-$i/../..}" && pwd)
+shark=$(cd "${SHARKSSL_ROOT:-$i/../../../..}" && pwd)
 if [[ ! -f "$shark/build/SharkSSLOpenSSLConfig.h" ]]; then
     echo "Set SHARKSSL_ROOT to the standalone SharkSSL checkout containing build/SharkSSLOpenSSLConfig.h." >&2
     exit 2

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id$
+ *   $Id: objects.h 7051 2026-12-01 21:43:08Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -33,11 +33,7 @@
  ****************************************************************************
  */
 
-/* The shared SWUpdate context carries an opaque certificate-store pointer. */
-#ifndef SharkSslOsslSwupdateCms_h
-#define SharkSslOsslSwupdateCms_h
-#if defined(CONFIG_SIGALG_CMS) || defined(CONFIG_SIGALG_ASYM_DEC_CMS)
-#error The SWUpdate raw RSA profile excludes CMS
-#endif
-typedef struct SharkSslOsslX509Store X509_STORE;
+#ifndef SharkSslOsslSwupdateObjects_h
+#define SharkSslOsslSwupdateObjects_h
+#include <openssl/obj_mac.h>
 #endif

@@ -8,7 +8,7 @@ paths and `SHARKSSL_OSSL_ENABLE_TRACE_STUBS=1`. Seed SharkSSL before starting
 Paho or its worker threads. Supply trust for the broker through the embedded
 CA list or an explicit CA file.
 
-The [Zephyr Paho example](https://github.com/RealTimeLogic/SharkSSL/blob/main/integrations/paho-mqtt/README.md)
+The [Zephyr Paho example](https://github.com/RealTimeLogic/SharkSSL/blob/main/compat/openssl/integrations/paho-mqtt/README.md)
 uses PSA/TF-M cryptography, native Zephyr sockets and an embedded trust list.
 It authenticates the broker with that list.
 

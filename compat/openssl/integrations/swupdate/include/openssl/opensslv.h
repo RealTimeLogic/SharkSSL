@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id$
+ *   $Id: opensslv.h 7051 2026-12-01 21:43:08Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -33,11 +33,16 @@
  ****************************************************************************
  */
 
-/* SWUpdate's raw RSA verifier includes this header through its shared
-   backend declarations. The AES image decryptor has a separate workload. */
-#ifndef SharkSslOsslSwupdateAes_h
-#define SharkSslOsslSwupdateAes_h
-#ifdef CONFIG_ENCRYPTED_IMAGES
-#error The SWUpdate raw RSA profile excludes image decryption
+/* Select SWUpdate's opaque context layout for this consumer only. */
+#ifndef SharkSslOsslSwupdateVersion_h
+#define SharkSslOsslSwupdateVersion_h
+#include <SharkSslOsslConfig.h>
+#if !SHARKSSL_OSSL_HAS_PKEY || !SHARKSSL_OSSL_ENABLE_FILE_BIO
+#error The SWUpdate profile requires PKEY and hosted read-only file BIOs
+#endif
+#ifndef OPENSSL_VERSION_NUMBER
+#define OPENSSL_VERSION_NUMBER 0x1010000fL
+#elif OPENSSL_VERSION_NUMBER != 0x1010000fL
+#error Conflicting OpenSSL version for the SWUpdate compatibility profile
 #endif
 #endif

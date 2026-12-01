@@ -22,7 +22,7 @@
     <ProjectGuid>{C489A713-A283-5C1A-B1A2-9150547D49F2}</ProjectGuid>
   </PropertyGroup>
   <PropertyGroup>
-    <PahoExampleDir>$(MSBuildThisFileDirectory)..\..\integrations\paho-mqtt</PahoExampleDir>
+    <PahoExampleDir>$(MSBuildThisFileDirectory)..\..\compat\openssl\integrations\paho-mqtt</PahoExampleDir>
     <PahoRoot>$(PahoExampleDir)\paho.mqtt.c</PahoRoot>
     <PahoSrc>$(PahoRoot)\src</PahoSrc>
     <!-- A standard solution build can run before the optional dependency is cloned. -->
@@ -77,7 +77,7 @@
   </ItemGroup>
   <Target Name="CheckPahoCheckout" BeforeTargets="PrepareForBuild" Condition="'$(ConfigurationType)' == 'Utility'">
     <PropertyGroup>
-      <PahoCheckoutHelp>Clone eclipse-paho/paho.mqtt.c v1.3.14 into integrations\paho-mqtt\paho.mqtt.c. See integrations\paho-mqtt\README.md.</PahoCheckoutHelp>
+      <PahoCheckoutHelp>Clone eclipse-paho/paho.mqtt.c v1.3.14 into compat\openssl\integrations\paho-mqtt\paho.mqtt.c. See compat\openssl\integrations\paho-mqtt\README.md.</PahoCheckoutHelp>
     </PropertyGroup>
     <Error Condition="'$(BuildingSolutionFile)' != 'true' And '$(BuildingInsideVisualStudio)' != 'true'" Text="$(PahoCheckoutHelp)" />
     <Message Importance="high" Text="Skipping optional PahoMQTT project. $(PahoCheckoutHelp)" />

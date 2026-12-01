@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslLibevent.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: aes.h 7051 2026-12-01 21:43:08Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -33,29 +33,11 @@
  ****************************************************************************
  */
 
-/*
- *   libevent 2.1.12 OpenSSL transport.
- */
-
-#ifndef _SharkSslOsslLibevent_h
-#define _SharkSslOsslLibevent_h
-#include <openssl/ssl.h>
-#if !SHARKSSL_OSSL_HAS_TLS || !SHARKSSL_OSSL_ENABLE_SOCKET
-#error The libevent OpenSSL transport requires the hosted socket adapter
-#endif
-/* Select opaque BIOs in libevent's openssl-compat.h. */
-#ifndef OPENSSL_VERSION_NUMBER
-#define OPENSSL_VERSION_NUMBER 0x1010000fL
-#elif OPENSSL_VERSION_NUMBER < 0x10100000L
-#error libevent requires the opaque BIO compatibility path
-#endif
-
-/* Only bufferevent_openssl.c tests for a negative result. Keep the normal
-   zero-on-failure convention for application code using the public header. */
-#ifdef SHARKSSL_OSSL_LIBEVENT_TRANSPORT
-#define SharkSslOsslLibevent_renegotiate(ssl) \
-   (SharkSslOssl_SSL_renegotiate((ssl)) ? 1 : -1)
-#undef SSL_renegotiate
-#define SSL_renegotiate SharkSslOsslLibevent_renegotiate
+/* SWUpdate's raw RSA verifier includes this header through its shared
+   backend declarations. The AES image decryptor has a separate workload. */
+#ifndef SharkSslOsslSwupdateAes_h
+#define SharkSslOsslSwupdateAes_h
+#ifdef CONFIG_ENCRYPTED_IMAGES
+#error The SWUpdate raw RSA profile excludes image decryption
 #endif
 #endif

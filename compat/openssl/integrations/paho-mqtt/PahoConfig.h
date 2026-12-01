@@ -2,7 +2,7 @@
 #ifndef SHARKSSL_PAHO_EXAMPLE_CONFIG_H
 #define SHARKSSL_PAHO_EXAMPLE_CONFIG_H
 
-#include "../../build/SharkSSLOpenSSLConfig.h"
+#include "../../../../build/SharkSSLOpenSSLConfig.h"
 #define SHARKSSL_OSSL_ENABLE_TRACE_STUBS 1
 #define SHARKSSL_OSSL_USE_EMBEDDED_CA_LIST 1
 
