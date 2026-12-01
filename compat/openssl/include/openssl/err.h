@@ -81,6 +81,7 @@
 #define ERR_load_crypto_strings() ((void)0)
 #define ERR_free_strings() ((void)0)
 #define ERR_raise SharkSslOssl_ERR_raise
+#define ERR_error_string SharkSslOssl_ERR_error_string
 #define ERR_error_string_n SharkSslOssl_ERR_error_string_n
 #define ERR_reason_error_string SharkSslOssl_ERR_reason_error_string
 #define ERR_lib_error_string SharkSslOssl_ERR_lib_error_string
@@ -103,6 +104,7 @@ int ERR_set_mark(void);
 int ERR_pop_to_mark(void);
 int ERR_clear_last_mark(void);
 void ERR_raise(int library, int reason);
+char* ERR_error_string(unsigned long code, char* buffer);
 void ERR_error_string_n(unsigned long code, char* buffer, size_t size);
 const char* ERR_reason_error_string(unsigned long code);
 const char* ERR_lib_error_string(unsigned long code);

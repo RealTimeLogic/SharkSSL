@@ -45,8 +45,8 @@
 extern "C" {
 #endif
 X509* SharkSslOsslX509_fromCertInfo(const SharkSslCertInfo* info, int leaf);
-/* Handshake identity check on borrowed native metadata. Returns one on match. */
-int SharkSslOsslX509_matchesPeerName(const SharkSslCertInfo* info, const char* hostname);
+/* Return X509_V_OK or the identity error for the peer's leaf certificate. */
+int SharkSslOsslX509_checkPeerIdentity(const SharkSslCertInfo* info, const X509_VERIFY_PARAM* param);
 #ifdef __cplusplus
 }
 #endif

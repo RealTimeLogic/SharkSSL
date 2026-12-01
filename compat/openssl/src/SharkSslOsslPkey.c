@@ -400,11 +400,88 @@ PEM_read_bio_PrivateKey(BIO* bio, EVP_PKEY** out, pem_password_cb* cb, void* arg
    return readKey(bio, out, 1, cb, arg);
 }
 
+#if SHARKSSL_OSSL_ENABLE_FILE_BIO
+/* File streams may be nonseekable. Buffer at most the same 64 KiB window
+   as the memory reader, stopping exactly after one public-key envelope. */
+static EVP_PKEY* readFilePublicKey(BIO* file, EVP_PKEY** out)
+{
+   static const char begin[] = "-----BEGIN PUBLIC KEY-----";
+   static const char end[] = "-----END PUBLIC KEY-----";
+   BIO* memory = BIO_new(BIO_s_mem());
+   EVP_PKEY* key = NULL;
+   size_t used = 0, line = 0;
+   int inside = 0;
+   if (!memory)
+   {
+      return NULL;
+   }
+   for (;;)
+   {
+      char ch;
+      char* data;
+      size_t length;
+      int n = BIO_read(file, &ch, 1);
+      if (n < 0)
+      {
+         break;
+      }
+      if (n)
+      {
+         if (used == 65536U || !ch)
+         {
+            ERR_raise(ERR_LIB_PEM, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+            break;
+         }
+         if (BIO_write(memory, &ch, 1) != 1)
+         {
+            break;
+         }
+         ++used;
+         if (ch != '\n')
+         {
+            continue;
+         }
+      }
+      length = used - line - (n != 0);
+      if (BIO_get_mem_data(memory, &data) > 0)
+      {
+         if (length && data[line + length - 1] == '\r')
+         {
+            --length;
+         }
+         if (!inside && length == sizeof(begin) - 1 && !memcmp(data + line, begin, length))
+         {
+            inside = 1;
+         }
+         else if (inside && length == sizeof(end) - 1 && !memcmp(data + line, end, length))
+         {
+            key = readKey(memory, out, 0, NULL, NULL);
+            break;
+         }
+      }
+      if (!n)
+      {
+         ERR_raise(ERR_LIB_PEM, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+         break;
+      }
+      line = used;
+   }
+   BIO_free(memory);
+   return key;
+}
+#endif
+
 EVP_PKEY*
 PEM_read_bio_PUBKEY(BIO* bio, EVP_PKEY** out, pem_password_cb* cb, void* arg)
 {
    (void)cb;
    (void)arg;
+#if SHARKSSL_OSSL_ENABLE_FILE_BIO
+   if (bio && BIO_method_type(bio) == BIO_TYPE_FILE)
+   {
+      return readFilePublicKey(bio, out);
+   }
+#endif
    return readKey(bio, out, 0, NULL, NULL);
 }
 

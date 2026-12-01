@@ -42,7 +42,9 @@
 #include <SharkSslOsslConfig.h>
 #if SHARKSSL_OSSL_HAS_PKEY
 #include <openssl/bio.h>
+#include <openssl/crypto.h>
 #include <openssl/evp.h>
+#include <openssl/rsa.h>
 #define PEM_read_bio_PrivateKey SharkSslOssl_PEM_read_bio_PrivateKey
 #define PEM_read_bio_PUBKEY SharkSslOssl_PEM_read_bio_PUBKEY
 #ifdef __cplusplus

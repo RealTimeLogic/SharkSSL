@@ -41,12 +41,17 @@
 #define SHARKSSL_EXPERIMENT_OPENSSL_X509_VFY_H
 #include <SharkSslOsslConfig.h>
 #if SHARKSSL_OSSL_HAS_TLS
+#include <stddef.h>
 #include <openssl/types.h>
 #define X509_STORE_CTX_get_ex_data SharkSslOssl_X509_STORE_CTX_get_ex_data
 #define X509_STORE_CTX_get_current_cert SharkSslOssl_X509_STORE_CTX_get_current_cert
 #define X509_STORE_CTX_get_error_depth SharkSslOssl_X509_STORE_CTX_get_error_depth
 #define X509_STORE_CTX_get_error SharkSslOssl_X509_STORE_CTX_get_error
 #define X509_STORE_CTX_set_error SharkSslOssl_X509_STORE_CTX_set_error
+
+#define X509_VERIFY_PARAM_set1_host SharkSslOssl_X509_VERIFY_PARAM_set1_host
+#define X509_VERIFY_PARAM_set1_ip_asc SharkSslOssl_X509_VERIFY_PARAM_set1_ip_asc
+#define X509_VERIFY_PARAM_set_hostflags SharkSslOssl_X509_VERIFY_PARAM_set_hostflags
 
 #define X509_V_OK 0
 #define X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT 2
@@ -101,11 +106,15 @@
 #define X509_V_ERR_UNSUPPORTED_CONSTRAINT_SYNTAX 52
 #define X509_V_ERR_UNSUPPORTED_NAME_SYNTAX 53
 #define X509_V_ERR_HOSTNAME_MISMATCH 62
+#define X509_V_ERR_IP_ADDRESS_MISMATCH 64
 #define X509_V_ERR_INVALID_CA 79
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+int X509_VERIFY_PARAM_set1_host(X509_VERIFY_PARAM* param, const char* name, size_t length);
+int X509_VERIFY_PARAM_set1_ip_asc(X509_VERIFY_PARAM* param, const char* address);
+void X509_VERIFY_PARAM_set_hostflags(X509_VERIFY_PARAM* param, unsigned int flags);
 void* X509_STORE_CTX_get_ex_data(const X509_STORE_CTX* store, int idx);
 X509* X509_STORE_CTX_get_current_cert(const X509_STORE_CTX* store);
 int X509_STORE_CTX_get_error_depth(const X509_STORE_CTX* store);

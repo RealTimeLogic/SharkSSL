@@ -1,20 +1,22 @@
 # Eclipse Paho MQTT C with SharkSSL
 
-Run the **unmodified Eclipse Paho MQTT C client** on Windows, Linux or the Zephyr real-time operating system (RTOS) on NXP's FRDM-RW612 board. The same publisher sends a numbered message to a public MQTT broker every two seconds. Watch the messages arrive on your computer with the included Python subscriber. Paho handles MQTT and sockets, and SharkSSL provides Transport Layer Security (TLS) through the OpenSSL calls Paho already makes. The Zephyr build uses Zephyr's native socket API and does not use SoDisp. [SharkSSL's OpenSSL adapter](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html)
+The [publisher](client.c) uses the unmodified **[Eclipse Paho MQTT C](https://eclipse.dev/paho/clients/c/)** library to send a numbered message every two seconds. By default, the [EMQX public MQTT broker](https://www.emqx.com/en/mqtt/public-mqtt5-broker) forwards each message to anyone subscribed to its topic. Run the included [Python subscriber](#watch-the-messages-with-python) on your computer to see the messages arrive.
 
-Windows and Linux use SharkSSL's native cryptography. On the FRDM-RW612, SharkSSL requests cryptographic operations through the **Platform Security Architecture (PSA) Crypto API**. Trusted Firmware-M (TF-M) carries out those requests in a secure environment that the chip's Arm TrustZone hardware isolates from Zephyr. The supplied build files select the adapter settings, socket integration and platform startup for each target; Paho's source stays unchanged.
+Run the publisher on Windows, Linux or NXP's [FRDM-RW612](https://docs.zephyrproject.org/latest/boards/nxp/frdm_rw612/doc/index.html) development board running the [Zephyr](https://docs.zephyrproject.org/latest/introduction/index.html) real-time operating system. Paho handles MQTT and sockets. [SharkSSL's OpenSSL adapter](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html) implements the [OpenSSL](https://openssl-library.org/) library functions that Paho calls for Transport Layer Security (TLS). On Zephyr, Paho uses the native socket API directly without [SoDisp](https://realtimelogic.com/ba/doc/en/C/reference/html/structSoDisp.html), the optional dispatcher that notifies applications when sockets are ready.
 
-The publisher verifies the broker's identity and connects anonymously, so it needs no client certificate or broker account. For a server example that keeps its TLS private key in TF-M and uses PSA to protect stored credentials, see [Xedge on the FRDM-RW612](https://github.com/RealTimeLogic/Xedge4Zephyr/blob/main/doc/frdm-rw612.md).
+Windows and Linux use SharkSSL's native cryptography. On the FRDM-RW612, SharkSSL requests cryptographic operations through the **Platform Security Architecture (PSA) Crypto API**. [Trusted Firmware-M (TF-M)](https://www.trustedfirmware.org/projects/tf-m/) is the board's secure firmware. It carries out those requests in an environment that the chip's Arm TrustZone hardware isolates from Zephyr. The supplied build files select the adapter settings, socket integration and platform startup for each target.
+
+The publisher verifies the broker's identity and connects anonymously, so it needs no client certificate or broker account. To see how a server keeps its TLS private key in TF-M and uses PSA to protect stored credentials, see [Xedge for Zephyr](https://github.com/RealTimeLogic/Xedge4Zephyr/blob/main/doc/frdm-rw612.md), a Lua application server that runs on the same board.
 
 ## Clone Paho once
 
-You need Git and a local SharkSSL checkout. If needed, follow the [SharkSSL source checkout instructions](../../README.md#build-the-included-examples); the JSON library and desktop example builds are not required for Paho. From the **SharkSSL repository root**, clone the Paho version used by all three builds.
+You need [Git](https://git-scm.com/) to clone the source and a local SharkSSL checkout. If needed, follow the [SharkSSL source checkout instructions](../../README.md#build-the-included-examples). You can skip the desktop examples and the [Real Time Logic JSON library](https://github.com/RealTimeLogic/JSON) that the LED example uses to read and write messages. From the **SharkSSL repository root**, clone the Paho version used by all three builds.
 
 ```sh
 git clone --depth 1 --branch v1.3.14 https://github.com/eclipse-paho/paho.mqtt.c.git integrations/paho-mqtt/paho.mqtt.c
 ```
 
-Build the publisher for [Zephyr](#zephyr-on-the-nxp-frdm-rw612), [Windows](#windows) or [Linux](#linux). All three connect to `broker.emqx.io:8883` by default. SharkSSL checks the broker's hostname and verifies its certificate against the bundled list of trusted certificate authorities (CAs). Anyone using the public broker can subscribe to the example messages. [Bundled CA list](../../examples/CA-list.h) · [EMQX public broker](https://www.emqx.com/en/mqtt/public-mqtt5-broker)
+Build the publisher for [Zephyr](#zephyr-on-the-nxp-frdm-rw612), [Windows](#windows) or [Linux](#linux). All three connect to `broker.emqx.io:8883` by default. SharkSSL checks the broker's hostname and verifies its certificate against the [bundled list of trusted certificate authorities (CAs)](../../examples/CA-list.h).
 
 ## Zephyr on the NXP FRDM-RW612
 
@@ -22,7 +24,7 @@ The board uses Ethernet and needs only its internal SRAM for working memory. The
 
 ### Prepare the Zephyr workspace
 
-On Linux or Windows Subsystem for Linux (WSL), install the Zephyr host tools and Arm toolchain (Zephyr SDK 1.0.0 works with this example). Activate the Python environment that contains `west`, Zephyr's build tool. Use the [Zephyr setup guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) for host dependencies, Python and toolchain installation, then use the NXP workspace below for this board. Start at the SharkSSL repository root and keep the same shell open for the build. [NXP ZSDK release](https://github.com/nxp-zephyr/nxp-zsdk/releases/tag/nxp-v4.4.1.1)
+On Linux or [Windows Subsystem for Linux (WSL)](https://learn.microsoft.com/en-us/windows/wsl/about), follow the [Zephyr setup guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) to install the host tools, Python and the Arm toolchain. The [Zephyr SDK](https://docs.zephyrproject.org/latest/develop/toolchains/zephyr_sdk.html) supplies the cross compiler for the board. Version 1.0.0 works with this example. Activate the Python environment that contains [`west`](https://docs.zephyrproject.org/latest/develop/west/index.html), Zephyr's tool for managing workspaces and building firmware. Use [NXP's ZSDK release](https://github.com/nxp-zephyr/nxp-zsdk/releases/tag/nxp-v4.4.1.1) for this board. It pins the matching Zephyr and TF-M sources. Start at the SharkSSL repository root and keep the same shell open for the build.
 
 ```sh
 # Save the path to SharkSSL before switching workspaces.
@@ -37,7 +39,7 @@ cd ~/rw612-psa-ws
 west update
 ```
 
-Install the Python requirements for both Zephyr and TF-M from the NXP workspace root.
+From the NXP workspace root, use [`pip`](https://pip.pypa.io/en/stable/) to install the Python packages that Zephyr and TF-M require.
 
 ```sh
 python -m pip install -r zephyr/scripts/requirements.txt \
@@ -53,9 +55,9 @@ export ZEPHYR_BASE="$PWD/zephyr"
 west build -b frdm_rw612/rw612/ns -d build-paho-rw612 "$SHARKSSL_DIR/integrations/paho-mqtt/zephyr"
 ```
 
-1. Leave JP3 open and connect the J10 MCU-Link USB port to the computer that will flash the board.
+1. Leave JP3 open and connect J10 to the computer that will flash the board. J10 is the USB port for the board's [MCU-Link](https://docs.zephyrproject.org/latest/boards/nxp/frdm_rw612/doc/index.html#programming-and-debugging) debug probe.
 2. Plug Ethernet into a network with DHCP, DNS and internet access. Open the serial console at **115200 baud, 8 data bits, no parity, 1 stop bit**.
-3. Install NXP LinkServer and make the probe available to that computer. Run the command below to flash the combined image, `build-paho-rw612/zephyr/tfm_merged.hex`. This example uses NXP's development boot keys. [NXP board and probe setup](https://github.com/nxp-zephyr/nxp-zephyr/blob/e5a841432a6262089eabb237e6f0f2eb87f81091/boards/nxp/frdm_rw612/doc/index.rst)
+3. Install [NXP LinkServer](https://mcuxpresso.nxp.com/linkserver/latest/Readme.html#installation), the tool `west` uses to program flash through MCU-Link. Make the probe available to that computer and run the command below to flash the combined image, `build-paho-rw612/zephyr/tfm_merged.hex`. This example uses NXP's development boot keys. [NXP board and probe setup](https://github.com/nxp-zephyr/nxp-zephyr/blob/e5a841432a6262089eabb237e6f0f2eb87f81091/boards/nxp/frdm_rw612/doc/index.rst)
 
 ```sh
 west flash -d build-paho-rw612 --runner linkserver
@@ -64,7 +66,7 @@ west flash -d build-paho-rw612 --runner linkserver
 <details>
 <summary>Flash with SEGGER J-Link firmware</summary>
 
-Open J-Link Commander with device `RW612`, SWD and 4000 kHz. Enter the following commands, substituting the absolute path to the combined image.
+Open [J-Link Commander](https://kb.segger.com/J-Link_Commander), SEGGER's command-line tool for programming the board through a probe running J-Link firmware. Select device `RW612`, interface SWD and speed 4000 kHz. Enter the following commands, substituting the absolute path to the combined image.
 
 ```text
 r0
@@ -84,13 +86,13 @@ At startup the board initializes PSA and synchronizes its clock over the network
 
 Paho checks `/proc/version` during startup, which can produce a single `fs: mount point not found!!` line on Zephyr. The numbered publishes continue. If startup stops at `No initialized UTC clock`, check that the board can reach a time server on UDP port 123.
 
-To use another broker, append `-- -DPAHO_BROKER=ssl://your-broker.example:8883` to the build command and flash again. For a private CA, regenerate the example's `CA-list.h` with `SharkSSLParseCAList` before building. The board reads this list from flash. [Bundled CA list](../../examples/CA-list.h)
+To use another broker, append `-- -DPAHO_BROKER=ssl://your-broker.example:8883` to the build command and flash again. For a private CA, use [`SharkSSLParseCAList`](https://realtimelogic.com/ba/doc/en/C/shark/certmanagement.html#SharkSSLParseCAList) to convert your trusted CA certificates into a C array. Write its output to [`examples/CA-list.h`](../../examples/CA-list.h) in your SharkSSL checkout before building. The board reads this list from flash.
 
 ## Windows
 
-Install Visual Studio with **Desktop development with C++** and the Windows SDK. Open the Paho project, choose **Release** and **x64**, then press **Ctrl+F5** to build and run. The project also supports Debug and Win32. If you use the main SharkSSL solution, set **PahoMQTT** as the startup project. The solution builds it automatically when the Paho checkout is present. [Paho project](../../build/VS/PahoMQTT.vcxproj) · [SharkSSL solution](../../build/VS/SharkSSL.sln)
+Install [Visual Studio](https://visualstudio.microsoft.com/vs/), Microsoft's development environment, with **Desktop development with C++** and the [Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/). Open the [Paho project](../../build/VS/PahoMQTT.vcxproj), choose **Release** and **x64**, then press **Ctrl+F5** to build and run. The project also supports Debug and Win32. If you use the main [SharkSSL solution](../../build/VS/SharkSSL.sln), set **PahoMQTT** as the startup project. The solution builds it automatically when the Paho checkout is present.
 
-You can also build and run from a Visual Studio Developer Command Prompt at the repository root.
+You can also use [MSBuild](https://learn.microsoft.com/en-us/visualstudio/msbuild/msbuild), Visual Studio's command-line build tool. From a Visual Studio Developer Command Prompt at the repository root, build and run the publisher.
 
 ```bat
 msbuild build\VS\PahoMQTT.vcxproj /m /p:Configuration=Release /p:Platform=x64
@@ -99,7 +101,7 @@ build\VS\bin\x64\Release\PahoMQTT.exe
 
 ## Linux
 
-With GNU Make and GCC installed, build and run from the repository root.
+With the [GNU Make](https://www.gnu.org/software/make/) build tool and the [GCC](https://gcc.gnu.org/) C compiler installed, build and run from the repository root.
 
 ```sh
 make -C integrations/paho-mqtt
@@ -110,14 +112,14 @@ Git ignores the Paho checkout and build outputs. To clean the Linux build, run `
 
 ## Watch the messages with Python
 
-Open a second terminal at the **SharkSSL repository root** on your computer and activate a Python environment with Python 3.9 or newer. This requirement is for the subscriber; the Zephyr build uses the Python version required by its setup guide. Start the subscriber before or after starting the publisher.
+The [subscriber script](subscribe.py) uses [Eclipse Paho MQTT Python](https://eclipse.dev/paho/clients/python/), a separate MQTT client library for Python. Open a second terminal at the **SharkSSL repository root** on your computer and activate a Python environment with Python 3.9 or newer. The Zephyr build uses the Python version required by its setup guide. Start the subscriber before or after starting the publisher.
 
 ```sh
 python -m pip install "paho-mqtt>=2.1,<3"
 python integrations/paho-mqtt/subscribe.py
 ```
 
-The subscriber listens for `sharkssl/example/+`, which matches all running examples. Each publisher prints its own topic at startup and starts counting at `#1`. To follow one publisher, use the exact topic from its console in place of the sample topic below.
+At startup, each publisher generates a random topic suffix, prints its full topic, and starts counting at `#1`. The subscriber listens for `sharkssl/example/+` because the `+` wildcard matches any publisher's suffix. To follow one publisher, use the exact topic from its console in place of the sample topic below.
 
 ```sh
 python integrations/paho-mqtt/subscribe.py sharkssl/example/shark-0123456789abcdef
@@ -145,7 +147,7 @@ python integrations/paho-mqtt/subscribe.py --host localhost --port 8883 --ca /pa
 
 ### Try it with a local Mosquitto broker on Linux
 
-For a local test, install Mosquitto and the OpenSSL command-line tool. In a **second terminal**, start at the SharkSSL repository root. Generate a two-day CA and a server certificate for `localhost` under the ignored build directory.
+[Eclipse Mosquitto](https://mosquitto.org/) is an MQTT broker you can run on your computer. Install it and the [OpenSSL command-line tool](https://docs.openssl.org/3.5/man1/openssl/) to generate the credentials for this test. In a **second terminal**, start at the SharkSSL repository root. Generate a two-day CA and a server certificate for `localhost` under the ignored build directory.
 
 ```sh
 mkdir -p integrations/paho-mqtt/build/local-broker
@@ -178,4 +180,4 @@ In the original terminal, run the example with the CA you just created.
 ./integrations/paho-mqtt/build/paho-mqtt ssl://localhost:8883 integrations/paho-mqtt/build/local-broker/ca.pem
 ```
 
-Press Ctrl+C in the broker terminal when finished. The [Paho source](https://github.com/eclipse-paho/paho.mqtt.c/tree/v1.3.14) and [SharkSSL transport guide](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslTransport.html) describe the client and adapter profile.
+Press Ctrl+C in the broker terminal when finished. The [Paho source](https://github.com/eclipse-paho/paho.mqtt.c/tree/v1.3.14) and [Paho OpenSSL settings](OpenSSL.md) describe the client and adapter profile.

@@ -54,13 +54,34 @@
 #define SHARKSSL_OSSL_COMPONENT_PKEY       0x100
 #define SHARKSSL_OSSL_COMPONENT_ALL        0x1FF
 
+/* Opt in to legacy SHA-1 digests on builds with native SHA-1 support. */
+#ifndef SHARKSSL_OSSL_ENABLE_SHA1
+#define SHARKSSL_OSSL_ENABLE_SHA1 0
+#endif
+
+/* Hosted read-only file BIOs. Leave disabled on targets without stdio. */
+#ifndef SHARKSSL_OSSL_ENABLE_FILE_BIO
+#define SHARKSSL_OSSL_ENABLE_FILE_BIO 0
+#endif
+
 /* Enable SSL_set_fd for a hosted POSIX or Winsock build. */
 #ifndef SHARKSSL_OSSL_ENABLE_SOCKET
 #define SHARKSSL_OSSL_ENABLE_SOCKET 0
 #endif
 
-/* Accept message/info trace registrations from callers such as Paho without
+/* Accept message/info trace registrations without
    retaining or invoking their callbacks. TLS processing is unaffected. */
+/* Optional per-connection application pointers and decoded DNS/IP SAN views. */
+#ifndef SHARKSSL_OSSL_EX_DATA_SLOTS
+#define SHARKSSL_OSSL_EX_DATA_SLOTS 0
+#endif
+#if SHARKSSL_OSSL_EX_DATA_SLOTS < 0 || SHARKSSL_OSSL_EX_DATA_SLOTS > 256
+#error Select between 0 and 256 SSL extra-data slots
+#endif
+#ifndef SHARKSSL_OSSL_ENABLE_PEER_NAMES
+#define SHARKSSL_OSSL_ENABLE_PEER_NAMES 0
+#endif
+
 #ifndef SHARKSSL_OSSL_ENABLE_TRACE_STUBS
 #define SHARKSSL_OSSL_ENABLE_TRACE_STUBS 0
 #endif
@@ -92,7 +113,7 @@
 #error PKEY requires the BIO and EVP_HASH components
 #endif
 
-/* Embedded Paho builds link the sharkSslCAList defined by the shipped
+/* Embedded clients link the sharkSslCAList defined by the shipped
    CA-list.h once. This default also works without the PEM_FILES component. */
 #ifndef SHARKSSL_OSSL_USE_EMBEDDED_CA_LIST
 #define SHARKSSL_OSSL_USE_EMBEDDED_CA_LIST 0

@@ -49,6 +49,7 @@
 #define NID_organizationalUnitName 18
 #endif
 #define NID_undef 0
+#define NID_sha1 64
 #define NID_sha256 672
 #define NID_sha384 673
 #define NID_sha512 674

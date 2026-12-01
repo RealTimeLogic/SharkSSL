@@ -64,6 +64,17 @@ struct SharkSslOsslMacCtx
 };
 
 const EVP_MD*
+EVP_sha1(void)
+{
+#if SHARKSSL_OSSL_ENABLE_SHA1
+   static const EVP_MD descriptor = {0, "SHA1", SHARKSSL_HASHID_SHA1};
+   return &descriptor;
+#else
+   return NULL;
+#endif
+}
+
+const EVP_MD*
 EVP_sha256(void)
 {
 #if SHARKSSL_USE_SHA_256
@@ -144,6 +155,7 @@ EVP_get_digestbynid(int nid)
 {
    switch (nid)
    {
+      case NID_sha1: return EVP_sha1();
       case NID_sha256: return EVP_sha256();
       case NID_sha384: return EVP_sha384();
       case NID_sha512: return EVP_sha512();
@@ -158,6 +170,7 @@ EVP_MD_get_type(const EVP_MD* md)
    {
       switch (md->id)
       {
+         case SHARKSSL_HASHID_SHA1: return NID_sha1;
          case SHARKSSL_HASHID_SHA256: return NID_sha256;
          case SHARKSSL_HASHID_SHA384: return NID_sha384;
          case SHARKSSL_HASHID_SHA512: return NID_sha512;
@@ -184,6 +197,10 @@ EVP_MD_get0_name(const EVP_MD* md)
    if (md && md->legacyName)
    {
       return md->legacyName;
+   }
+   if (md && md->id == SHARKSSL_HASHID_SHA1)
+   {
+      return "SHA1";
    }
    return md ? (md->id == SHARKSSL_HASHID_SHA256 ? "SHA2-256" :
                 md->id == SHARKSSL_HASHID_SHA384 ? "SHA2-384" : "SHA2-512") : NULL;
@@ -319,6 +336,8 @@ EVP_get_digestbyname(const char* name)
 {
    switch (SharkSslOsslHash_id(name))
    {
+      case SHARKSSL_HASHID_SHA1:
+         return EVP_sha1();
       case SHARKSSL_HASHID_SHA256:
          return EVP_sha256();
       case SHARKSSL_HASHID_SHA384:

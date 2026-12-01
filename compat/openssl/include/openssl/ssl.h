@@ -49,7 +49,7 @@
 
 typedef struct SharkSslOsslMethod SSL_METHOD;
 typedef struct SharkSslOsslCtx SSL_CTX;
-typedef struct SharkSslOsslSsl SSL;
+typedef struct ssl_st SSL;
 typedef struct SharkSslOsslTlsCipher SSL_CIPHER;
 typedef int (*SSL_verify_cb)(int, X509_STORE_CTX*);
 typedef int (*SSL_CTX_alpn_select_cb_func)(SSL*, const unsigned char**,
@@ -58,6 +58,7 @@ typedef int (*SSL_CTX_alpn_select_cb_func)(SSL*, const unsigned char**,
 #define TLS_method SharkSslOssl_TLS_method
 #define TLS_client_method SharkSslOssl_TLS_client_method
 #define TLS_server_method SharkSslOssl_TLS_server_method
+#define SSL_CTX_get0_param SharkSslOssl_SSL_CTX_get0_param
 #define SSL_CTX_new SharkSslOssl_SSL_CTX_new
 #define SSL_CTX_set_default_passwd_cb SharkSslOssl_SSL_CTX_set_default_passwd_cb
 #define SSL_CTX_set_default_passwd_cb_userdata SharkSslOssl_SSL_CTX_set_default_passwd_cb_userdata
@@ -236,6 +237,7 @@ const SSL_METHOD* TLS_method(void);
 const SSL_METHOD* TLS_client_method(void);
 const SSL_METHOD* TLS_server_method(void);
 SSL_CTX* SSL_CTX_new(const SSL_METHOD* method);
+X509_VERIFY_PARAM* SSL_CTX_get0_param(SSL_CTX* ctx);
 SSL_CTX* SSL_CTX_new_ex(OSSL_LIB_CTX* libctx, const char* properties,
                         const SSL_METHOD* method);
 int SSL_CTX_up_ref(SSL_CTX* ctx);
@@ -274,6 +276,14 @@ int SSL_CTX_check_private_key(const SSL_CTX* ctx);
 void SSL_CTX_set_verify(SSL_CTX* ctx, int mode, SSL_verify_cb callback);
 void SSL_set_verify(SSL* ssl, int mode, SSL_verify_cb callback);
 int SSL_get_ex_data_X509_STORE_CTX_idx(void);
+#if SHARKSSL_OSSL_EX_DATA_SLOTS
+/* Slots hold caller-owned pointers, with no duplication or lifecycle callbacks. */
+int SharkSslOssl_SSL_new_ex_index(void);
+#define SSL_set_ex_data SharkSslOssl_SSL_set_ex_data
+#define SSL_get_ex_data SharkSslOssl_SSL_get_ex_data
+int SSL_set_ex_data(SSL* ssl, int index, void* data);
+void* SSL_get_ex_data(const SSL* ssl, int index);
+#endif
 int SSL_set1_host(SSL* ssl, const char* hostname);
 int SSL_set_tlsext_host_name(SSL* ssl, const char* hostname);
 long SSL_get_verify_result(const SSL* ssl);

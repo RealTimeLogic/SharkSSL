@@ -5,7 +5,7 @@ SharkSSL is a compact C library that brings Transport Layer Security (TLS) 1.3 a
 - **[Post-quantum cryptography (PQC)](#post-quantum-cryptography)** lets a TLS 1.3 connection establish its keys using both classical cryptography and ML-KEM, an algorithm designed to resist attacks by future quantum computers. Your device can also verify post-quantum signatures on firmware updates.
 - **[Platform Security Architecture (PSA)](#platform-managed-cryptography-with-psa)** lets SharkSSL use your device's cryptography service. On hardware with an isolated key store, the service can sign a TLS handshake while the private key stays out of application memory.
 
-The **unmodified Eclipse Paho MQTT C client** runs on Zephyr on NXP's FRDM-RW612 board. SharkSSL's OpenSSL adapter supplies the TLS calls Paho already uses, and the board's PSA service handles the cryptography. You can run the same publisher on Windows or Linux and watch the messages arrive with the included Python subscriber. [Build the Paho MQTT example](integrations/paho-mqtt/README.md) · [OpenSSL adapter](#openssl-adapter-api)
+The included publisher runs the **unmodified [Eclipse Paho MQTT C](https://eclipse.dev/paho/clients/c/)** library, which lets applications publish and subscribe to messages. It runs on NXP's [FRDM-RW612](https://docs.zephyrproject.org/latest/boards/nxp/frdm_rw612/doc/index.html) development board under the [Zephyr](https://docs.zephyrproject.org/latest/introduction/index.html) real-time operating system. SharkSSL's [OpenSSL adapter](#openssl-adapter-api) supplies the TLS calls Paho already uses, and the board's PSA service handles the cryptography. You can also run the publisher on Windows or Linux and watch its messages arrive with the included [Python subscriber](integrations/paho-mqtt/README.md#watch-the-messages-with-python). [Build the Paho MQTT example](integrations/paho-mqtt/README.md)
 
 The package also includes cryptographic functions you can use independently of TLS and **five protocol libraries** for messaging, web connections, and email. [Included protocol libraries](#included-protocol-libraries) · [SharkSSL product overview](https://realtimelogic.com/products/sharkssl/) · [Integration guides](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslGuides.html)
 
@@ -27,7 +27,7 @@ To give a device its own identity, use SharkSSL to create a certificate signing 
 
 Use the steps below for the native SharkSSL examples on Linux or Windows. For the complete Paho application on Zephyr, Windows or Linux, follow the [Paho build guide](integrations/paho-mqtt/README.md), which builds its required components for you.
 
-Only the **LED-JSON** example needs the separate [RealTimeLogic JSON library](https://github.com/RealTimeLogic/JSON), which handles JSON, a text format for structured data. To build all 15 standard examples, clone the two repositories side by side. You can skip the JSON checkout if you do not need that example.
+The [LED-JSON example](examples/LED-JSON.c) exchanges LED commands and state over TLS. It is the only example that needs the separate [Real Time Logic JSON library](https://github.com/RealTimeLogic/JSON) to read and write JSON, a text format for structured data. To build all 15 standard examples, use [Git](https://git-scm.com/) to clone the two repositories side by side. You can skip the JSON checkout if you do not need that example.
 
 ```sh
 git clone https://github.com/RealTimeLogic/SharkSSL.git
@@ -38,7 +38,7 @@ cd SharkSSL
 
 ### Linux
 
-Install Git, GNU Make, and the GCC C/C++ compilers. From the repository root, build the examples and run `RayCrypto-ECDSA`. [ECDSA](https://realtimelogic.com/ba/doc/en/C/shark/group__ECDSA.html) means *Elliptic Curve Digital Signature Algorithm*: it lets a private key sign data and the matching public key verify that signature. This example runs locally with demonstration keys; it does not need a server or account.
+Install Git, the [GNU Make](https://www.gnu.org/software/make/) build tool, and the [GCC](https://gcc.gnu.org/) C/C++ compilers. From the repository root, build the examples and run [`RayCrypto-ECDSA`](examples/RayCrypto-ECDSA.c). It signs data with a private key and verifies the signature with the matching public key using the [Elliptic Curve Digital Signature Algorithm (ECDSA)](https://realtimelogic.com/ba/doc/en/C/shark/group__ECDSA.html). It runs locally with demonstration keys and needs no server or account.
 
 ```sh
 make -C build -j4
@@ -46,13 +46,13 @@ make -C build -j4
 ./build/RayCrypto-ECDSA
 ```
 
-The program should report successful signature verification. The [example guide](https://realtimelogic.com/ba/doc/en/C/shark/group__SharkExamples.html) explains the other programs and their setup. The build writes the examples, three certificate tools, and the libraries they use to `build/`. Without the JSON checkout, it builds the other 14 examples.
+The program should report successful signature verification. The [example guide](https://realtimelogic.com/ba/doc/en/C/shark/group__SharkExamples.html) explains the other programs and their setup. The build writes the examples, three [certificate and key conversion tools](https://realtimelogic.com/ba/doc/en/C/shark/certmanagement.html#CertificateTools), and the libraries they use to `build/`. Without the JSON checkout, it builds the other 14 examples.
 
 ### Windows
 
-Install Git and Visual Studio with **Desktop development with C++** and the Windows Software Development Kit (SDK). Open [SharkSSL.sln](build/VS/SharkSSL.sln), select Debug or Release and x64 (64-bit) or Win32 (32-bit), then choose **Build Solution**. If you skipped the JSON checkout, unload LED-JSON in Solution Explorer first.
+Install Git and [Visual Studio](https://visualstudio.microsoft.com/vs/), Microsoft's development environment, with **Desktop development with C++** and the [Windows Software Development Kit (SDK)](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/). Open [SharkSSL.sln](build/VS/SharkSSL.sln), select Debug or Release and x64 (64-bit) or Win32 (32-bit), then choose **Build Solution**. If you skipped the JSON checkout, unload LED-JSON in Solution Explorer first.
 
-To try the same local signature example, right-click **RayCrypto-ECDSA**, select **Set as Startup Project**, and run it. Executables go to `build/VS/bin/<platform>/<configuration>/`. You can also build the solution from a Visual Studio Developer Command Prompt:
+To try the same local signature example, right-click **RayCrypto-ECDSA**, select **Set as Startup Project**, and run it. Executables go to `build/VS/bin/<platform>/<configuration>/`. To build from a Visual Studio Developer Command Prompt, run [MSBuild](https://learn.microsoft.com/en-us/visualstudio/msbuild/msbuild), the build tool that comes with Visual Studio.
 
 ```bat
 msbuild build\VS\SharkSSL.sln /m /p:Configuration=Release /p:Platform=x64
@@ -68,7 +68,7 @@ For TLS, choose how SharkSSL connects to your networking code:
 
 - **Your application already handles network data:** use the [transport-independent API](https://realtimelogic.com/ba/doc/en/C/shark/index.html#SharkTransportAgnosticIntro). SharkSSL processes TLS data; your code sends and receives the bytes through a reliable, ordered connection.
 - **Your platform has sockets:** use [the socket example library, `selib`](https://realtimelogic.com/ba/doc/en/C/shark/group__selib.html), with the matching platform port. A socket is the application's interface to a network connection. The normal `selib` calls are blocking: they wait for an operation to complete or time out.
-- **Using our IoT protocols, but your device has no operating system:** see the [bare metal integration guide](https://realtimelogic.com/ba/doc/en/C/shark/group__BareMetal.html). The optional `SeCtx` socket context manager supports the documented ports for event-driven networking, where incoming data triggers processing.
+- **Using our IoT protocols, but your device has no operating system:** see the [bare metal integration guide](https://realtimelogic.com/ba/doc/en/C/shark/group__BareMetal.html). The optional [`SeCtx` socket context manager](src/SeCtx.c) supports the documented ports for event-driven networking, where incoming data triggers processing.
 
 The main files are:
 
@@ -93,11 +93,11 @@ For firmware, use the matching platform port and cross compiler, which builds co
 
 ## OpenSSL Adapter API
 
-OpenSSL is another TLS and cryptography library with its own API. If your application already uses it, the [OpenSSL adapter](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html) lets you retain supported calls such as `SSL_connect` and `SSL_read_ex` while SharkSSL does the work underneath. It supports a [documented subset of OpenSSL interfaces](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslScope.html). Recompile your application with the adapter headers and the matching SharkSSL build. The supplied examples select the sources and settings for their target.
+[OpenSSL](https://openssl-library.org/) is another TLS and cryptography library with its own API. If your application already uses it, the [OpenSSL adapter](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html) lets you retain supported calls such as `SSL_connect` and `SSL_read_ex` while SharkSSL does the work underneath. It supports a [documented subset of OpenSSL interfaces](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslScope.html). Recompile your application with the adapter headers and the matching SharkSSL build. The supplied examples select the sources and settings for their target.
 
 ### The Paho MQTT C Example
 
-Start with a complete networked application: the [Paho MQTT C example](integrations/paho-mqtt/README.md) runs the **unmodified Eclipse Paho MQTT C client** on Windows, Linux and Zephyr. Windows and Linux use SharkSSL's native cryptography. On NXP's FRDM-RW612, SharkSSL uses the PSA Crypto service in Trusted Firmware-M (TF-M), isolated from Zephyr by Arm TrustZone. The example includes the adapter settings and platform integration; Paho's source stays unchanged. Follow the instructions for your target, then use the supplied Python subscriber to watch the publisher's numbered messages.
+The [Paho MQTT C example](integrations/paho-mqtt/README.md) runs the **unmodified Eclipse Paho MQTT C client** on Windows, Linux and Zephyr. Windows and Linux use SharkSSL's native cryptography. On NXP's FRDM-RW612, [Trusted Firmware-M (TF-M)](https://www.trustedfirmware.org/projects/tf-m/) provides the PSA Crypto service. The chip's Arm TrustZone hardware isolates that service from Zephyr. The FRDM-RW612 example was tested with [Zephyr SDK 1.0.0](https://github.com/zephyrproject-rtos/sdk-ng/releases/tag/v1.0.0) and the TF-M 2.2.2 revision pinned by [NXP's `nxp-v4.4.1.1` workspace](https://github.com/nxp-zephyr/nxp-zsdk/releases/tag/nxp-v4.4.1.1). The example includes the adapter settings and platform integration. Follow the instructions for your target, then use the supplied Python subscriber to watch the publisher's numbered messages.
 
 ### Cryptography and in-memory TLS
 
@@ -119,13 +119,13 @@ make -C build SharkSslOsslTlsExample
 
 ### SoDisp
 
-The optional dispatcher integration reuses components from the [Barracuda Embedded Web Server](https://realtimelogic.com/products/barracuda-web-server/): the [SoDisp](https://realtimelogic.com/ba/doc/en/C/reference/html/structSoDisp.html) portable socket dispatcher and the [BaTimer](https://realtimelogic.com/ba/doc/en/C/reference/html/structBaTimer.html) timer manager. The OpenSSL adapter does not use selib, the socket library used by SharkSSL's native examples.
+The [Barracuda Embedded Web Server](https://realtimelogic.com/products/barracuda-web-server/) is a C/C++ library for adding a web server to a device. SharkSSL's optional dispatcher integration uses two of its components. [SoDisp](https://realtimelogic.com/ba/doc/en/C/reference/html/structSoDisp.html) watches sockets for events, and [BaTimer](https://realtimelogic.com/ba/doc/en/C/reference/html/structBaTimer.html) schedules work and timeouts. The OpenSSL adapter does not use selib, the socket library used by SharkSSL's native examples.
 
 SoDisp provides socket and event interfaces across supported operating systems, including RTOSs. The HTTPS client helper opens a TCP connection and attaches it to TLS through a dispatcher BIO. When TLS needs more data or room to send, SoDisp reports socket readiness so the application's callback can continue. BaTimer schedules buffered work and checks timeouts even when the peer is silent. Multiple TLS connections can share one dispatcher and timer manager.
 
 Use SoDisp when the same application needs to run on several platforms. Applications that already manage their own sockets, such as Paho, can use the adapter's [direct socket integration](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslTransport.html) instead. The [dispatcher HTTPS client example](examples/openssl/SharkSslOsslDispatcherExample.c) shows the SoDisp path: it verifies the server's certificate and hostname, sends a request and prints the response.
 
-To try it locally, start an HTTPS server in one terminal using the certificate and key from the previous example. This command uses the OpenSSL command-line tool as the test server.
+To try it locally, start an HTTPS server in one terminal using the certificate and key from the previous example. The [OpenSSL `s_server` command](https://docs.openssl.org/3.5/man1/openssl-s_server/) runs the test server.
 
 ```sh
 openssl s_server -accept 9443 -cert server.pem -key key.pem -www
@@ -168,7 +168,7 @@ The **Platform Security Architecture (PSA) Crypto API** gives SharkSSL a standar
 
 On the NXP FRDM-RW612, Arm TrustZone isolates the PSA service in Trusted Firmware-M (TF-M) from the Zephyr application. The Paho example uses that service to encrypt its connection to the broker. It connects anonymously and has no client credentials to store. See [Paho on Zephyr](integrations/paho-mqtt/README.md) for details.
 
-Our Xedge example for Zephyr runs a Lua application server on the same board and also uses PSA to protect stored secrets. When a browser connects over HTTPS, TF-M signs the handshake and keeps the private key in its secure environment. Xedge stores its user database in a configuration file encrypted with a key derived from a device-specific secret in TF-M. Copying the file to another board leaves the database encrypted. See [Xedge on the FRDM-RW612](https://github.com/RealTimeLogic/Xedge4Zephyr/blob/main/doc/frdm-rw612.md) for details.
+[Xedge for Zephyr](https://github.com/RealTimeLogic/Xedge4Zephyr/blob/main/doc/frdm-rw612.md) is a Lua application server that runs on the same board and uses PSA to protect stored secrets. When a browser connects over HTTPS, TF-M signs the handshake and keeps the private key in its secure environment. Xedge stores its user database in a configuration file encrypted with a key derived from a device-specific secret in TF-M. Copying the file to another board leaves the database encrypted.
 
 To use your own platform's provider, select a supported `SHARKSSL_PSA_CONSUMER` configuration and link the provider with its matching headers and settings. [PSA consumer integration guide](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslPsaConsumerGuide.html)
 
@@ -178,7 +178,7 @@ TLS protects a connection; an **application protocol** defines the messages sent
 
 | Library and documentation | What you can build | Source |
 | --- | --- | --- |
-| [SharkMQ](https://realtimelogic.com/ba/doc/en/C/shark/group__SMQLib.html) | A secure [SMQ messaging client](https://realtimelogic.com/products/simplemq/). Devices publish messages and subscribe to messages they want to receive, with a broker routing them. | `src/SharkMQ.c` |
+| [SharkMQ](https://realtimelogic.com/ba/doc/en/C/shark/group__SMQLib.html) | A secure client for [SMQ](https://realtimelogic.com/ba/doc/en/SMQ.html), a messaging protocol for devices and browsers. A broker routes published messages to subscribers. | `src/SharkMQ.c` |
 | [SharkMQTT](https://realtimelogic.com/ba/doc/en/C/shark/group__MQTTLib.html) | A compact MQTT client. MQTT is a messaging protocol in which a broker forwards published messages to clients subscribed to the matching topics. | `src/SharkMQTT.c` |
 | [WebSocket Client Lib](https://realtimelogic.com/ba/doc/en/C/shark/group__WsClientLib.html) | A WebSocket client for a persistent connection that lets either side send messages without waiting for a request. | `src/WsClientLib.c` |
 | [SMTP client](https://realtimelogic.com/ba/doc/en/C/shark/group__SMTP.html) | An email sender using the Simple Mail Transfer Protocol. It supports TLS from the start (SMTPS) or upgrading a connection to TLS (STARTTLS). | `src/SMTP/SMTP.c` |
@@ -186,7 +186,7 @@ TLS protects a connection; an **application protocol** defines the messages sent
 
 The optional `src/SMTP/BufPrint.c` and `src/MinnowServer/ZipFileSystem.c` files support the SMTP and Minnow Server libraries. The complete [Minnow Server reference example](https://github.com/RealTimeLogic/MinnowServer) is maintained in a separate repository. Importing this example into SharkSSL will make the connections use HTTPS.
 
-To compile the MQTT chat example directly on Linux, add its protocol source and the POSIX socket layer:
+To compile the [MQTT chat example](examples/Chat-MQTT.c) directly on Linux, add its protocol source and the POSIX socket layer:
 
 ```sh
 gcc -pthread -Iinc -Iinc/arch/Posix -Isrc/arch/Posix -o Chat-MQTT \
@@ -207,16 +207,20 @@ SharkSSL's **memory allocator**, the code that reserves and releases working mem
 
 The `examples` directory includes, among others:
 
-- [`LED-SMQ.c`](examples/LED-SMQ.c): Controls a device through SimpleMQ.
+- [`LED-SMQ.c`](examples/LED-SMQ.c) exchanges LED commands and state between a device and a browser over SMQ.
 - [`Chat-MQTT.c`](examples/Chat-MQTT.c): Sends and receives MQTT chat messages.
-- [`AWS-MQTT.c`](examples/AWS-MQTT.c): Connects to Amazon Web Services' IoT Core, a cloud service for connected devices, using MQTT. Supply your service address and device credentials before running it.
+- [`AWS-MQTT.c`](examples/AWS-MQTT.c) connects to [AWS IoT Core](https://docs.aws.amazon.com/iot/latest/developerguide/what-is-aws-iot.html), Amazon's cloud service for exchanging messages with devices over MQTT. Supply your service address and device credentials before running it.
 - [`WsEchoClient.c`](examples/WsEchoClient.c): Connects to a WebSocket service that sends received messages back to the client.
 - [`SMTP-example.c`](examples/SMTP-example.c): Sends email using SMTP. Configure your email account first.
-- [`SharkTrust.c`](examples/SharkTrust.c): Uses [SharkTrust](https://realtimelogic.com/services/SharkTrust/) with Minnow Server to automate HTTPS certificate enrollment and renewal.
+- [SharkTrust](https://realtimelogic.com/services/SharkTrust/) is a service that issues and renews HTTPS certificates for embedded web servers. [`SharkTrust.c`](examples/SharkTrust.c) shows how to use it with Minnow Server.
 
-See the [official example documentation](https://realtimelogic.com/ba/doc/en/C/shark/group__SharkExamples.html) for setup and API details. The `tools` directory contains certificate and key conversion utilities documented under [SharkSSL certificate management](https://realtimelogic.com/ba/doc/en/C/shark/certmanagement.html#CertificateTools).
+See the [official example documentation](https://realtimelogic.com/ba/doc/en/C/shark/group__SharkExamples.html) for setup and API details. The [`tools`](tools/) directory contains three command-line utilities for preparing credentials for firmware.
 
-For a guided device setup, see the [SharkSSL development environment for ESP32](https://realtimelogic.com/downloads/sharkssl/ESP32/), an educational package using the FreeRTOS real-time operating system.
+- [`SharkSSLParseCAList`](https://realtimelogic.com/ba/doc/en/C/shark/certmanagement.html#SharkSSLParseCAList) converts the CA certificates your device trusts into a SharkSSL CA list.
+- [`SharkSSLParseCert`](https://realtimelogic.com/ba/doc/en/C/shark/certmanagement.html#SharkSslParseCert) combines an identity certificate and its private key in SharkSSL's certificate format.
+- [`SharkSSLParseKey`](https://realtimelogic.com/ba/doc/en/C/shark/certmanagement.html#SharkSslParseKey) converts a standalone key into SharkSSL's key format.
+
+For a guided device setup, see the [SharkSSL development environment for ESP32](https://realtimelogic.com/downloads/sharkssl/ESP32/), an educational package using the [FreeRTOS](https://www.freertos.org/) real-time operating system.
 
 For an embedded SSH server, see the separate [SharkSSH repository](https://github.com/RealTimeLogic/SharkSSH).
 

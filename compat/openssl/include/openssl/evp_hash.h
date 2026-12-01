@@ -116,6 +116,7 @@
 #define EVP_SignFinal_ex SharkSslOssl_EVP_SignFinal_ex
 #define EVP_VerifyFinal_ex SharkSslOssl_EVP_VerifyFinal_ex
 #endif
+#define EVP_sha1 SharkSslOssl_EVP_sha1
 #define EVP_sha256 SharkSslOssl_EVP_sha256
 #define EVP_sha384 SharkSslOssl_EVP_sha384
 #define EVP_sha512 SharkSslOssl_EVP_sha512
@@ -155,6 +156,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+const EVP_MD* EVP_sha1(void);
 const EVP_MD* EVP_sha256(void);
 int EVP_MD_get_type(const EVP_MD* md);
 const EVP_MD* EVP_get_digestbynid(int nid);

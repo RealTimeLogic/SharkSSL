@@ -82,6 +82,15 @@ typedef struct
    U8 selected;
 } SharkSslOsslTlsControls;
 
+struct SharkSslOsslVerifyParam
+{
+   char* hostname;
+   unsigned int hostflags;
+   U8 ip[16];
+   U8 ipLen;
+   U8 numericHostAsIp; /* SSL_set1_host also accepts IP literals. */
+};
+
 struct SharkSslOsslCtx
 {
    SharkSsl* alternate; /* Created only when TLS_method uses the other role. */
@@ -104,6 +113,7 @@ struct SharkSslOsslCtx
    void* alpnArg;
    long mode;
    int verifyMode;
+   X509_VERIFY_PARAM verifyParam;
 #if SHARKSSL_ENABLE_CERT_VERIFY_HOOK
    SSL_verify_cb verifyCallback;
 #endif
@@ -111,8 +121,11 @@ struct SharkSslOsslCtx
    volatile long references;
 };
 
-struct SharkSslOsslSsl
+struct ssl_st
 {
+#if SHARKSSL_OSSL_EX_DATA_SLOTS
+   void* exData[SHARKSSL_OSSL_EX_DATA_SLOTS];
+#endif
    SharkSsl_Role role;
    SSL_CTX* ctx;
    X509* peerCertificate;
@@ -120,7 +133,7 @@ struct SharkSslOsslSsl
    SharkSslCon* native;
    BIO* rbio;
    BIO* wbio;
-   char* hostname;
+   X509_VERIFY_PARAM verifyParam;
    char* servername;
    U8* alpnList;
    U16 alpnListLen;

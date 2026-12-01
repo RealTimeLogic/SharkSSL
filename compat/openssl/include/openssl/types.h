@@ -59,6 +59,7 @@ typedef struct SharkSslOsslHmacCtx HMAC_CTX;
 typedef struct SharkSslOsslMacCtx EVP_MAC_CTX;
 typedef struct SharkSslOsslKdf EVP_KDF;
 typedef struct SharkSslOsslKdfCtx EVP_KDF_CTX;
+typedef struct SharkSslOsslVerifyParam X509_VERIFY_PARAM;
 typedef struct SharkSslOsslX509StoreCtx X509_STORE_CTX;
 typedef struct SharkSslOsslX509 X509;
 typedef struct SharkSslOsslX509Pubkey X509_PUBKEY;

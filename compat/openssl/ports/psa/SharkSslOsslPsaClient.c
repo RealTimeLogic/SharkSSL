@@ -31,8 +31,8 @@ int SSL_CTX_set_default_verify_paths(SSL_CTX* ctx)
    return 1;
 }
 
-/* Paho references the optional file loaders even for embedded trust. Fail
-   explicit file/identity requests so a configuration error is visible. */
+/* The embedded trust configuration has no file loader. Report an error
+   if the caller explicitly requests a file or client identity. */
 int SSL_CTX_use_certificate_file(SSL_CTX* ctx, const char* path, int type)
 {
    (void)ctx;

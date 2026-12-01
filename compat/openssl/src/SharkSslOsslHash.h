@@ -49,11 +49,17 @@
 #if SHARKSSL_PSA_CONSUMER
 #error These hash wrappers require native SharkSSL cryptography
 #endif
+#if SHARKSSL_OSSL_ENABLE_SHA1 && !SHARKSSL_USE_SHA1
+#error The SHA-1 digest adapter requires native SHARKSSL_USE_SHA1
+#endif
 #define SHARKSSL_OSSL_HASH_MAX (((U64)1 << 61) - 1)
 typedef struct
 {
    union
    {
+#if SHARKSSL_OSSL_ENABLE_SHA1
+      SharkSslSha1Ctx sha1;
+#endif
 #if SHARKSSL_USE_SHA_256
       SharkSslSha256Ctx sha256;
 #endif

@@ -345,8 +345,8 @@ int SSL_CTX_set_default_verify_paths(SSL_CTX* ctx)
    }
    if (ctx->store)
    {
-      /* Paho selects an explicit CA or the default. Preserve private trust
-         if a different caller requests both on the same context. */
+      /* Preserve the explicit CA store when default trust is requested on
+         the same context. */
       return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, ERR_R_UNSUPPORTED);
    }
    if (ctx->caList != sharkSslCAList)

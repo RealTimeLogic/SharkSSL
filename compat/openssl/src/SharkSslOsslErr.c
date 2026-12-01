@@ -267,6 +267,18 @@ static void appendText(char** buffer, size_t* available, const char* text)
    }
 }
 
+char* ERR_error_string(unsigned long code, char* buffer)
+{
+   /* The historical NULL-buffer form returns shared storage. */
+   static char shared[256];
+   if (!buffer)
+   {
+      buffer = shared;
+   }
+   ERR_error_string_n(code, buffer, 256);
+   return buffer;
+}
+
 void ERR_error_string_n(unsigned long code, char* buffer, size_t size)
 {
    const char* library = ERR_lib_error_string(code);

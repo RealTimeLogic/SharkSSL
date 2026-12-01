@@ -32,7 +32,7 @@ static inline void timersub(const struct timeval* a, const struct timeval* b,
    packet bitfield typedef separate from the system stdbool macro. */
 #include "SHA1.h"
 #define OPENSSL 1
-#include <SharkSslOsslPaho.h>
+#include "../SharkSslOsslPaho.h"
 #undef bool
 #define bool paho_packet_bool
 #include "MQTTPacket.h"

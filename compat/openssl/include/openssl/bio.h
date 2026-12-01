@@ -51,6 +51,17 @@
 #define BIO_TYPE_NONE 0
 #define BIO_TYPE_SOURCE_SINK 0x0400
 #define BIO_TYPE_MEM (1 | BIO_TYPE_SOURCE_SINK)
+#if SHARKSSL_OSSL_ENABLE_FILE_BIO
+#define BIO_TYPE_FILE (2 | BIO_TYPE_SOURCE_SINK)
+#define BIO_C_GET_FILE_PTR 107
+#define BIO_C_SET_FILENAME 108
+#define BIO_FP_READ 0x02
+#define BIO_FP_TEXT 0x10
+#define BIO_s_file SharkSslOssl_BIO_s_file
+#define BIO_new_file SharkSslOssl_BIO_new_file
+#define BIO_get_fp(b,p) BIO_ctrl((b),BIO_C_GET_FILE_PTR,0,(void*)(p))
+#define BIO_read_filename(b,name) ((int)BIO_ctrl((b),BIO_C_SET_FILENAME,BIO_CLOSE | BIO_FP_READ,(void*)(name)))
+#endif
 #if SHARKSSL_OSSL_HAS_TLS && SHARKSSL_OSSL_ENABLE_SOCKET
 #define BIO_TYPE_DESCRIPTOR 0x0100
 #define BIO_TYPE_SOCKET (5 | BIO_TYPE_SOURCE_SINK | BIO_TYPE_DESCRIPTOR)
@@ -143,6 +154,10 @@ extern "C" {
 /* Reference counts are atomic. All other operations on one BIO and method
    setup require caller serialization. Methods must outlive their BIOs. */
 BIO* BIO_new(const BIO_METHOD* method);
+#if SHARKSSL_OSSL_ENABLE_FILE_BIO
+const BIO_METHOD* BIO_s_file(void);
+BIO* BIO_new_file(const char* path, const char* mode);
+#endif
 #if SHARKSSL_OSSL_HAS_TLS && SHARKSSL_OSSL_ENABLE_SOCKET
 const BIO_METHOD* BIO_s_socket(void);
 BIO* BIO_new_socket(int fd, int closeFlag);

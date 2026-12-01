@@ -11,7 +11,7 @@
 #ifdef PAHO_WITH_SSL
 #include "SHA1.h"
 #define OPENSSL 1
-#include <SharkSslOsslPaho.h>
+#include "SharkSslOsslPaho.h"
 #endif
 
 #endif

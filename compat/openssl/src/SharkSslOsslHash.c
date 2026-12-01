@@ -127,6 +127,12 @@ SharkSslOsslHash_paramString(const OSSL_PARAM* p, char* out, size_t capacity)
 int
 SharkSslOsslHash_id(const char* name)
 {
+#if SHARKSSL_OSSL_ENABLE_SHA1
+   if (SharkSslOsslHash_name(name, "SHA1") || SharkSslOsslHash_name(name, "SHA-1"))
+   {
+      return SHARKSSL_HASHID_SHA1;
+   }
+#endif
 #if SHARKSSL_USE_SHA_256
    if (SharkSslOsslHash_name(name, "SHA256") || SharkSslOsslHash_name(name, "SHA-256") || SharkSslOsslHash_name(name, "SHA2-256"))
    {
@@ -153,6 +159,10 @@ SharkSslOsslHash_size(int id)
 {
    switch (id)
    {
+#if SHARKSSL_OSSL_ENABLE_SHA1
+      case SHARKSSL_HASHID_SHA1:
+         return 20;
+#endif
 #if SHARKSSL_USE_SHA_256
       case SHARKSSL_HASHID_SHA256:
          return 32;
@@ -174,7 +184,7 @@ size_t
 SharkSslOsslHash_block(int id)
 {
    size_t size = SharkSslOsslHash_size(id);
-   return size ? (size == 32 ? 64 : 128) : 0;
+   return size ? (size <= 32 ? 64 : 128) : 0;
 }
 
 int
@@ -184,6 +194,11 @@ SharkSslOsslHash_init(SharkSslOsslHash* hash, int id)
    SharkSslOsslHash_clear(hash, sizeof(*hash));
    switch (id)
    {
+#if SHARKSSL_OSSL_ENABLE_SHA1
+      case SHARKSSL_HASHID_SHA1:
+         rc = SharkSslSha1Ctx_constructor(&hash->native.sha1);
+         break;
+#endif
 #if SHARKSSL_USE_SHA_256
       case SHARKSSL_HASHID_SHA256:
          rc = SharkSslSha256Ctx_constructor(&hash->native.sha256);
@@ -227,6 +242,11 @@ SharkSslOsslHash_update(SharkSslOsslHash* hash, const void* data, size_t size)
       int rc = -1;
       switch (hash->id)
       {
+#if SHARKSSL_OSSL_ENABLE_SHA1
+         case SHARKSSL_HASHID_SHA1:
+            rc = SharkSslSha1Ctx_append(&hash->native.sha1, p, count);
+            break;
+#endif
 #if SHARKSSL_USE_SHA_256
          case SHARKSSL_HASHID_SHA256:
             rc = SharkSslSha256Ctx_append(&hash->native.sha256, p, count);
@@ -266,6 +286,11 @@ SharkSslOsslHash_final(SharkSslOsslHash* hash, U8* output)
    {
       switch (hash->id)
       {
+#if SHARKSSL_OSSL_ENABLE_SHA1
+         case SHARKSSL_HASHID_SHA1:
+            rc = SharkSslSha1Ctx_finish(&hash->native.sha1, digest);
+            break;
+#endif
 #if SHARKSSL_USE_SHA_256
          case SHARKSSL_HASHID_SHA256:
             rc = SharkSslSha256Ctx_finish(&hash->native.sha256, digest);

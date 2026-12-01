@@ -55,6 +55,18 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#if SHARKSSL_OSSL_ENABLE_PEER_NAMES
+/* Immutable DNS and IP subject alternative names, owned by the X509 snapshot. */
+typedef struct SharkSslOsslPeerName
+{
+   int type;
+   ASN1_STRING value; /* DNS data also has a trailing NUL. */
+} SharkSslOsslPeerName;
+#define SHARKSSL_OSSL_PEER_DNS 2
+#define SHARKSSL_OSSL_PEER_IP 7
+int SharkSslOssl_X509_peer_name_count(const X509* cert);
+const SharkSslOsslPeerName* SharkSslOssl_X509_peer_name(const X509* cert, int index);
+#endif
 int X509_check_host(X509* cert, const char* name, size_t length,
                     unsigned int flags, char** peername);
 int X509_check_ip(X509* cert, const unsigned char* address, size_t length,

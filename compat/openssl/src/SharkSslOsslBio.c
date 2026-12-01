@@ -41,6 +41,102 @@
 #include "SharkSslOsslBio.h"
 #include "SharkSslOsslErr.h"
 
+#if SHARKSSL_OSSL_ENABLE_FILE_BIO
+#include <stdio.h>
+
+static int fileRead(BIO* bio, char* data, size_t size, size_t* count)
+{
+   FILE* file = (FILE*)bio->data;
+   *count = size ? fread(data, 1, size, file) : 0;
+   if (!*count && size && ferror(file))
+   {
+      ERR_raise(ERR_LIB_BIO, SHARKSSL_OSSL_R_IO_FAILURE);
+      return -1;
+   }
+   return *count > 0;
+}
+
+static int fileDestroy(BIO* bio)
+{
+   if (bio->data && bio->shutdown)
+   {
+      fclose((FILE*)bio->data);
+   }
+   return 1;
+}
+
+static long fileCtrl(BIO* bio, int command, long value, void* ptr)
+{
+   FILE* file = (FILE*)bio->data;
+   switch (command)
+   {
+      case BIO_C_SET_FILENAME:
+      {
+         FILE* replacement;
+         if (!ptr || (value & ~BIO_FP_TEXT) != (BIO_CLOSE | BIO_FP_READ))
+         {
+            return SHARKSSL_OSSL_FAIL(ERR_LIB_BIO, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+         }
+         replacement = fopen((const char*)ptr, value & BIO_FP_TEXT ? "r" : "rb");
+         if (!replacement)
+         {
+            return SHARKSSL_OSSL_FAIL(ERR_LIB_BIO, SHARKSSL_OSSL_R_IO_FAILURE);
+         }
+         fileDestroy(bio);
+         bio->data = replacement;
+         bio->shutdown = BIO_CLOSE;
+         bio->initialized = 1;
+         return 1;
+      }
+      case BIO_CTRL_EOF: return file && feof(file);
+      case BIO_CTRL_RESET: return file ? fseek(file, 0, SEEK_SET) : -1;
+      case BIO_CTRL_FLUSH: return 1;
+      case BIO_C_GET_FILE_PTR:
+         if (ptr)
+         {
+            *(FILE**)ptr = file;
+         }
+         return file != NULL;
+      case BIO_CTRL_GET_CLOSE: return bio->shutdown;
+      case BIO_CTRL_SET_CLOSE:
+         bio->shutdown = (int)value;
+         return 1;
+      default: return 0;
+   }
+}
+
+static int fileCreate(BIO* bio)
+{
+   bio->initialized = 0; /* BIO_read_filename attaches an owned stream. */
+   return 1;
+}
+
+const BIO_METHOD* BIO_s_file(void)
+{
+   static const BIO_METHOD method = {
+      BIO_TYPE_FILE, "FILE pointer", 0, fileRead, NULL, fileCtrl, fileCreate, fileDestroy, NULL, NULL, NULL};
+   return &method;
+}
+
+BIO* BIO_new_file(const char* path, const char* mode)
+{
+   BIO* bio;
+   if (!path || !mode || (strcmp(mode, "r") && strcmp(mode, "rb")))
+   {
+      ERR_raise(ERR_LIB_BIO, ERR_R_UNSUPPORTED);
+      return NULL;
+   }
+   bio = BIO_new(BIO_s_file());
+   if (bio && BIO_ctrl(bio, BIO_C_SET_FILENAME, BIO_CLOSE | BIO_FP_READ |
+                       (mode[1] ? 0 : BIO_FP_TEXT), (void*)path) <= 0)
+   {
+      BIO_free(bio);
+      return NULL;
+   }
+   return bio;
+}
+#endif
+
 BIO*
 BIO_new(const BIO_METHOD* method)
 {

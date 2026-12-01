@@ -327,8 +327,7 @@ static int verifyPeer(const SSL* ssl, const SharkSslCertInfo* cert, int trustedC
          return error;
       }
    }
-   return ssl->hostname && !SharkSslOsslX509_matchesPeerName(cert, ssl->hostname) ?
-      X509_V_ERR_HOSTNAME_MISMATCH : X509_V_OK;
+   return SharkSslOsslX509_checkPeerIdentity(cert, &ssl->verifyParam);
 }
 
 #if SHARKSSL_ENABLE_CERT_VERIFY_HOOK
@@ -406,10 +405,13 @@ static int checkChain(void* arg, const SharkSslCertInfo* leaf, U8 trustedCA)
                accepted = notifyVerify(&store, error);
             }
          }
-         if (accepted && cert == leaf && ssl->hostname &&
-             !SharkSslOsslX509_matchesPeerName(cert, ssl->hostname))
+         if (accepted && cert == leaf)
          {
-            accepted = notifyVerify(&store, X509_V_ERR_HOSTNAME_MISMATCH);
+            int error = SharkSslOsslX509_checkPeerIdentity(cert, &ssl->verifyParam);
+            if (error)
+            {
+               accepted = notifyVerify(&store, error);
+            }
          }
          if (accepted)
          {
@@ -623,12 +625,36 @@ void SSL_set_verify(SSL* ssl, int mode, SSL_verify_cb callback)
    }
 }
 
-int SSL_set1_host(SSL* ssl, const char* hostname)
+X509_VERIFY_PARAM* SSL_CTX_get0_param(SSL_CTX* ctx)
+{
+   return ctx ? &ctx->verifyParam : NULL;
+}
+
+void X509_VERIFY_PARAM_set_hostflags(X509_VERIFY_PARAM* param, unsigned int flags)
+{
+   if (param)
+   {
+      param->hostflags = flags;
+   }
+}
+
+int X509_VERIFY_PARAM_set1_host(X509_VERIFY_PARAM* param, const char* hostname, size_t length)
 {
    char* copy = NULL;
-   size_t length = hostname ? strlen(hostname) : 0;
-   /* Native reference-name limit, private to SharkSslEx.c. */
-   if (!ssl || ssl->started || length > 253)
+   if (!param || length > 254 || (!hostname && length))
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+   if (hostname && !length)
+   {
+      length = strlen(hostname);
+   }
+   else if (length && !hostname[length - 1])
+   {
+      --length;
+   }
+   /* A TLS reference name fits at most 253 bytes and cannot contain a NUL. */
+   if (length > 253 || (length && memchr(hostname, 0, length)))
    {
       return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
    }
@@ -639,10 +665,26 @@ int SSL_set1_host(SSL* ssl, const char* hostname)
       {
          return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, ERR_R_MALLOC_FAILURE);
       }
-      memcpy(copy, hostname, length + 1);
+      memcpy(copy, hostname, length);
+      copy[length] = 0;
    }
-   SHARKSSL_OSSL_FREE(ssl->hostname);
-   ssl->hostname = copy;
+   SHARKSSL_OSSL_FREE(param->hostname);
+   param->hostname = copy;
+   param->numericHostAsIp = 0;
+   return 1;
+}
+
+int SSL_set1_host(SSL* ssl, const char* hostname)
+{
+   if (!ssl || ssl->started)
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+   if (!X509_VERIFY_PARAM_set1_host(&ssl->verifyParam, hostname, 0))
+   {
+      return 0;
+   }
+   ssl->verifyParam.numericHostAsIp = 1;
    return 1;
 }
 
@@ -819,7 +861,11 @@ static int readRecord(SSL* ssl, void* buffer, size_t size, size_t* readBytes,
    {
       return -1;
    }
-   if (!readBytes || (!buffer && size) || ssl->writeActive)
+   /* A first write can be waiting for handshake input. An event loop may
+      drive that handshake with a read before retrying the same write. Keep
+      the retry arguments and protect any application record already in flight. */
+   if (!readBytes || (!buffer && size) || (ssl->writeActive &&
+       (ssl->writeOffset || ssl->recordPlainSize || ssl->outputKind == SHARKSSL_OSSL_TLS_APPLICATION)))
    {
       fail(ssl, SSL_ERROR_SSL);
       return -1;

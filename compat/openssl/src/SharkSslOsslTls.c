@@ -705,6 +705,7 @@ void SSL_CTX_free(SSL_CTX* ctx)
       SharkSsl_destructor(ctx->native);
       SHARKSSL_OSSL_FREE(ctx->native);
       SharkSslOsslTls_credentialsFree(ctx);
+      SHARKSSL_OSSL_FREE(ctx->verifyParam.hostname);
       SHARKSSL_OSSL_FREE(ctx->alpnList);
       sharkssl_clear(ctx, (U32)sizeof(*ctx));
       SHARKSSL_OSSL_FREE(ctx);
@@ -799,6 +800,15 @@ SSL* SSL_new(SSL_CTX* ctx)
    ssl->verifyCallback = ctx->verifyCallback;
 #endif
    ssl->references = 1;
+   /* Context changes apply only to future connections. */
+   ssl->verifyParam = ctx->verifyParam;
+   ssl->verifyParam.hostname = NULL;
+   if (ctx->verifyParam.hostname &&
+       !X509_VERIFY_PARAM_set1_host(&ssl->verifyParam, ctx->verifyParam.hostname, 0))
+   {
+      SSL_free(ssl);
+      return NULL;
+   }
    return ssl;
 }
 
@@ -899,7 +909,7 @@ void SSL_free(SSL* ssl)
       BIO_free(ssl->rbio);
       BIO_free(ssl->wbio);
       X509_free(ssl->peerCertificate);
-      SHARKSSL_OSSL_FREE(ssl->hostname);
+      SHARKSSL_OSSL_FREE(ssl->verifyParam.hostname);
       SHARKSSL_OSSL_FREE(ssl->servername);
       if (ssl->native)
       {
@@ -912,6 +922,35 @@ void SSL_free(SSL* ssl)
       SHARKSSL_OSSL_FREE(ssl);
    }
 }
+
+#if SHARKSSL_OSSL_EX_DATA_SLOTS
+int SharkSslOssl_SSL_new_ex_index(void)
+{
+   static volatile long allocated;
+   long index = SHARKSSL_OSSL_ATOMIC_ADD(&allocated, 1) - 1;
+   if (index >= SHARKSSL_OSSL_EX_DATA_SLOTS)
+   {
+      SHARKSSL_OSSL_ATOMIC_ADD(&allocated, -1);
+      ERR_raise(ERR_LIB_SSL, ERR_R_UNSUPPORTED);
+      return -1;
+   }
+   return (int)index;
+}
+
+int SSL_set_ex_data(SSL* ssl, int index, void* data)
+{
+   if (!ssl || index < 0 || index >= SHARKSSL_OSSL_EX_DATA_SLOTS)
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   ssl->exData[index] = data;
+   return 1;
+}
+
+void* SSL_get_ex_data(const SSL* ssl, int index)
+{
+   return ssl && index >= 0 && index < SHARKSSL_OSSL_EX_DATA_SLOTS ?
+      ssl->exData[index] : NULL;
+}
+#endif
 
 SSL_CTX* SSL_get_SSL_CTX(const SSL* ssl)
 {

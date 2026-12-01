@@ -43,11 +43,6 @@
 #include <SharkSslEx.h>
 #include <SharkSslASN1.h>
 
-struct SharkSslOsslAsn1String
-{
-   const unsigned char* data;
-   int length;
-};
 struct SharkSslOsslX509NameEntry
 {
    int nid;
@@ -75,6 +70,10 @@ struct SharkSslOsslX509
    X509_NAME subject;
    X509_NAME issuer;
    SharkSslSANLen altNamesLen;
+#if SHARKSSL_OSSL_ENABLE_PEER_NAMES
+   SharkSslOsslPeerName* peerNames;
+   int peerNameCount;
+#endif
    #if SHARKSSL_ENABLE_CERT_COMMON_NAMES
    U32 subjectDERLen;
    #endif
@@ -82,6 +81,10 @@ struct SharkSslOsslX509
    X509_PUBKEY pubkey;
    #endif
 };
+
+#if SHARKSSL_OSSL_ENABLE_PEER_NAMES
+static int decodePeerNames(X509* cert);
+#endif
 
 static void nameFields(X509_NAME* name, const SharkSslCertDN* source)
 {
@@ -234,6 +237,13 @@ X509* SharkSslOsslX509_fromCertInfo(const SharkSslCertInfo* info, int leaf)
       cursor += length + 1;
    }
    *copy = layout;
+#if SHARKSSL_OSSL_ENABLE_PEER_NAMES
+   if (!decodePeerNames(copy))
+   {
+      X509_free(copy);
+      return NULL;
+   }
+#endif
    return copy;
 }
 
@@ -267,6 +277,9 @@ void X509_free(X509* cert)
 {
    if (cert && SHARKSSL_OSSL_ATOMIC_ADD(&cert->references, -1) == 0)
    {
+#if SHARKSSL_OSSL_ENABLE_PEER_NAMES
+      SHARKSSL_OSSL_FREE(cert->peerNames);
+#endif
       SHARKSSL_OSSL_FREE(cert);
    }
 }
@@ -365,22 +378,80 @@ static int takeElement(DerView* input, U8 tag, DerView* value)
    return 1;
 }
 
-int X509_check_ip(X509* cert, const unsigned char* address, size_t length,
-                  unsigned int flags)
+#if SHARKSSL_OSSL_ENABLE_PEER_NAMES
+/* Build the view before handing the certificate to a verifier. A decoding or
+   allocation failure must not turn a present SAN into a common-name fallback. */
+static int decodePeerNames(X509* cert)
 {
-   DerView names, value;
+   DerView source = {(const U8*)(cert + 1), cert->altNamesLen};
+   DerView input;
+   DerView value;
+   size_t bytes = 0;
+   int count = 0;
+   int pass;
+   U8* out = NULL;
+   for (pass = 0; pass < 2; pass++)
+   {
+      input = source;
+      while (input.len)
+      {
+         U8 tag = input.data[0];
+         if ((tag & 0xC0) != 0x80 || !takeElement(&input, tag, &value))
+            return SHARKSSL_OSSL_FAIL(ERR_LIB_X509, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+         if (tag != 0x82 && tag != 0x87)
+            continue;
+         if ((tag == 0x82 && (!value.len || memchr(value.data, 0, value.len))) ||
+             (tag == 0x87 && value.len != 4 && value.len != 16) || value.len > INT_MAX)
+            return SHARKSSL_OSSL_FAIL(ERR_LIB_X509, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+         if (!pass)
+         {
+            if (count == INT_MAX || value.len >= SIZE_MAX - bytes)
+               return SHARKSSL_OSSL_FAIL(ERR_LIB_X509, ERR_R_MALLOC_FAILURE);
+            count++;
+            bytes += value.len + 1;
+         }
+         else
+         {
+            SharkSslOsslPeerName* name = &cert->peerNames[cert->peerNameCount++];
+            name->type = tag & 0x1F;
+            name->value.length = (int)value.len;
+            name->value.data = out;
+            memcpy(out, value.data, value.len);
+            out[value.len] = 0;
+            out += value.len + 1;
+         }
+      }
+      if (!pass)
+      {
+         if (!count)
+            return 1;
+         if ((size_t)count > (SIZE_MAX - bytes) / sizeof(*cert->peerNames))
+            return SHARKSSL_OSSL_FAIL(ERR_LIB_X509, ERR_R_MALLOC_FAILURE);
+         cert->peerNames = (SharkSslOsslPeerName*)SHARKSSL_OSSL_MALLOC(
+            bytes + (size_t)count * sizeof(*cert->peerNames));
+         if (!cert->peerNames)
+            return SHARKSSL_OSSL_FAIL(ERR_LIB_X509, ERR_R_MALLOC_FAILURE);
+         out = (U8*)(cert->peerNames + count);
+      }
+   }
+   return 1;
+}
+
+int SharkSslOssl_X509_peer_name_count(const X509* cert)
+{
+   return cert ? cert->peerNameCount : 0;
+}
+
+const SharkSslOsslPeerName* SharkSslOssl_X509_peer_name(const X509* cert, int index)
+{
+   return cert && index >= 0 && index < cert->peerNameCount ? &cert->peerNames[index] : NULL;
+}
+#endif
+
+static int checkIpAddress(DerView names, const U8* address, size_t length)
+{
+   DerView value;
    int matched = 0;
-   (void)flags;
-   if (!cert || !address)
-   {
-      return -2;
-   }
-   if (length != 4 && length != 16)
-   {
-      return 0;
-   }
-   names.data = (const U8*)(cert + 1);
-   names.len = cert->altNamesLen;
    while (names.len)
    {
       U8 tag = names.data[0];
@@ -395,6 +466,24 @@ int X509_check_ip(X509* cert, const unsigned char* address, size_t length,
       }
    }
    return matched;
+}
+
+int X509_check_ip(X509* cert, const unsigned char* address, size_t length,
+                  unsigned int flags)
+{
+   DerView names;
+   (void)flags;
+   if (!cert || !address)
+   {
+      return -2;
+   }
+   if (length != 4 && length != 16)
+   {
+      return 0;
+   }
+   names.data = (const U8*)(cert + 1);
+   names.len = cert->altNamesLen;
+   return checkIpAddress(names, address, length);
 }
 
 static U8 lowerAscii(U8 ch)
@@ -788,8 +877,9 @@ static int isNumericReference(const char* name)
    return 0;
 }
 
-int SharkSslOsslX509_matchesPeerName(const SharkSslCertInfo* info, const char* hostname)
+static int matchesPeerName(const SharkSslCertInfo* info, const X509_VERIFY_PARAM* param)
 {
+   const char* hostname = param->hostname;
    DerView host, names, subject;
    size_t i, labelLen = 0;
    if (info->subjectAltNamesLen && !info->subjectAltNamesPtr)
@@ -798,7 +888,7 @@ int SharkSslOsslX509_matchesPeerName(const SharkSslCertInfo* info, const char* h
    }
    host.data = (const U8*)hostname;
    host.len = strlen(hostname);
-   if (isNumericReference(hostname))
+   if (param->numericHostAsIp && isNumericReference(hostname))
    {
       return sharkSubjectSubjectAltCmp(NULL, 0, info->subjectAltNamesPtr,
                 info->subjectAltNamesLen, hostname, (U16)host.len) == 0;
@@ -834,17 +924,36 @@ int SharkSslOsslX509_matchesPeerName(const SharkSslCertInfo* info, const char* h
    subject.data = info->subject.commonName;
    subject.len = info->subject.commonNameLen;
    #endif
-   return checkDnsName(names, subject, host, 0, NULL) == 1;
+   return checkDnsName(names, subject, host, param->hostflags, NULL) == 1;
 }
 
-static int parseIPv4(const char* text, U8* address)
+int SharkSslOsslX509_checkPeerIdentity(const SharkSslCertInfo* info, const X509_VERIFY_PARAM* param)
+{
+   if (param->hostname && !matchesPeerName(info, param))
+   {
+      return X509_V_ERR_HOSTNAME_MISMATCH;
+   }
+   if (param->ipLen)
+   {
+      DerView names;
+      names.data = info->subjectAltNamesPtr;
+      names.len = info->subjectAltNamesLen;
+      if (!names.data || checkIpAddress(names, param->ip, param->ipLen) != 1)
+      {
+         return X509_V_ERR_IP_ADDRESS_MISMATCH;
+      }
+   }
+   return X509_V_OK;
+}
+
+static int parseIPv4(const char* text, U8* address, int allowPadding)
 {
    int i;
    for (i = 0; i < 4; i++)
    {
       unsigned value = 0;
       if (*text < '0' || *text > '9' ||
-          (*text == '0' && text[1] >= '0' && text[1] <= '9'))
+          (!allowPadding && *text == '0' && text[1] >= '0' && text[1] <= '9'))
       {
          return 0;
       }
@@ -865,7 +974,7 @@ static int parseIPv4(const char* text, U8* address)
    return *text == 0;
 }
 
-static int parseIPv6(const char* text, U8* address)
+static int parseIPv6(const char* text, U8* address, int allowIPv4Padding)
 {
    unsigned used = 0;
    U8* gap = NULL;
@@ -908,7 +1017,7 @@ static int parseIPv6(const char* text, U8* address)
       }
       if (*text == '.')
       {
-         if (used > 12 || !parseIPv4(start, address + used))
+         if (used > 12 || !parseIPv4(start, address + used, allowIPv4Padding))
          {
             return 0;
          }
@@ -950,18 +1059,39 @@ static int parseIPv6(const char* text, U8* address)
    return !gap && used == 16;
 }
 
-int X509_check_ip_asc(X509* cert, const char* address, unsigned int flags)
+static U8 parseIpAddress(const char* address, U8 bytes[16], int allowIPv4Padding)
 {
-   U8 bytes[16];
    if (!address)
    {
-      return -2;
+      return 0;
    }
    if (strchr(address, ':'))
    {
-      return parseIPv6(address, bytes) ? X509_check_ip(cert, bytes, 16, flags) : -2;
+      return parseIPv6(address, bytes, allowIPv4Padding) ? 16 : 0;
    }
-   return parseIPv4(address, bytes) ? X509_check_ip(cert, bytes, 4, flags) : -2;
+   return parseIPv4(address, bytes, allowIPv4Padding) ? 4 : 0;
+}
+
+int X509_check_ip_asc(X509* cert, const char* address, unsigned int flags)
+{
+   U8 bytes[16];
+   U8 length = parseIpAddress(address, bytes, 0);
+   return length ? X509_check_ip(cert, bytes, length, flags) : -2;
+}
+
+int X509_VERIFY_PARAM_set1_ip_asc(X509_VERIFY_PARAM* param, const char* address)
+{
+   U8 bytes[16];
+   /* Parse zero-padded IPv4 octets as decimal, as OpenSSL does. Callers
+      may use this result to select IP SAN verification. */
+   U8 length = parseIpAddress(address, bytes, 1);
+   if (!param || !length)
+   {
+      return 0;
+   }
+   memcpy(param->ip, bytes, length);
+   param->ipLen = length;
+   return 1;
 }
 
 long X509_get_version(const X509* cert)

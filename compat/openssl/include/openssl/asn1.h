@@ -42,6 +42,12 @@
 #include <SharkSslOsslConfig.h>
 #if SHARKSSL_OSSL_HAS_TLS
 #include <openssl/types.h>
+/* Read-only certificate metadata. The owning X509 retains the bytes. */
+struct SharkSslOsslAsn1String
+{
+   const unsigned char* data;
+   int length;
+};
 #define ASN1_STRING_length SharkSslOssl_ASN1_STRING_length
 #define ASN1_STRING_get0_data SharkSslOssl_ASN1_STRING_get0_data
 #ifdef __cplusplus
