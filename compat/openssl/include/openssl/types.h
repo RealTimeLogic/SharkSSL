@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: types.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: types.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -44,7 +44,11 @@
 typedef struct SharkSslOsslBio BIO;
 typedef struct SharkSslOsslBioMethod BIO_METHOD;
 #endif
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+typedef void OSSL_LIB_CTX;
+#else
 typedef struct SharkSslOsslLibCtx OSSL_LIB_CTX;
+#endif
 typedef struct SharkSslOsslEngine ENGINE;
 typedef struct SharkSslOsslCipher EVP_CIPHER;
 typedef struct SharkSslOsslCipherCtx EVP_CIPHER_CTX;
@@ -69,7 +73,35 @@ typedef struct SharkSslOsslX509Pubkey X509_PUBKEY;
 #endif
 typedef struct SharkSslOsslX509Name X509_NAME;
 typedef struct SharkSslOsslX509NameEntry X509_NAME_ENTRY;
+typedef struct SharkSslOsslAsn1Object ASN1_OBJECT;
 typedef struct SharkSslOsslAsn1String ASN1_STRING;
+typedef ASN1_STRING ASN1_OCTET_STRING;
+typedef ASN1_STRING ASN1_IA5STRING;
 typedef struct SharkSslOsslAsn1String ASN1_INTEGER;
 typedef struct SharkSslOsslAsn1String ASN1_TIME;
+
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+typedef struct SharkSslOsslSession SSL_SESSION;
+#endif
+typedef struct SharkSslOsslCtx X509_STORE;
+typedef struct SharkSslOsslCrl X509_CRL;
+typedef struct SharkSslOsslDh DH;
+typedef struct SharkSslOsslP12 PKCS12;
+typedef struct SharkSslOsslXObj X509_OBJECT;
+typedef struct SharkSslOsslLookup X509_LOOKUP;
+typedef struct SharkSslOsslExtension X509_EXTENSION;
+typedef ASN1_STRING ASN1_BIT_STRING;
+typedef ASN1_STRING BIGNUM;
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+typedef struct SharkSslOsslDsa DSA;
+typedef struct SharkSslOsslEcKey EC_KEY;
+typedef struct SharkSslOsslRsa RSA;
+typedef struct SharkSslOsslBnCtx BN_CTX;
+#endif
+#ifndef STACK_OF
+#define STACK_OF(type) struct stack_st_##type
+#endif
+#endif
+
 #endif

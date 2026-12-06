@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: rsa.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: rsa.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -66,6 +66,33 @@ int EVP_PKEY_CTX_set_rsa_pss_saltlen(EVP_PKEY_CTX*, int);
 int EVP_PKEY_CTX_get_rsa_pss_saltlen(EVP_PKEY_CTX*, int*);
 int EVP_PKEY_CTX_set_rsa_mgf1_md(EVP_PKEY_CTX*, const EVP_MD*);
 int EVP_PKEY_CTX_get_rsa_mgf1_md(EVP_PKEY_CTX*, const EVP_MD**);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+#ifdef __cplusplus
+extern "C" {
+#endif
+#include <openssl/bn.h>
+#define RSA_new SharkSslOssl_RSA_new
+#define RSA_free SharkSslOssl_RSA_free
+#define RSA_set0_key SharkSslOssl_RSA_set0_key
+#define RSA_set0_factors SharkSslOssl_RSA_set0_factors
+#define RSA_set0_crt_params SharkSslOssl_RSA_set0_crt_params
+#define RSA_get0_key SharkSslOssl_RSA_get0_key
+#define RSA_get0_factors SharkSslOssl_RSA_get0_factors
+#define RSA_get0_crt_params SharkSslOssl_RSA_get0_crt_params
+#define RSA_blinding_on SharkSslOssl_RSA_blinding_on
+RSA* RSA_new(void);
+void RSA_free(RSA* rsa);
+int RSA_set0_key(RSA* rsa, BIGNUM* n, BIGNUM* e, BIGNUM* d);
+int RSA_set0_factors(RSA* rsa, BIGNUM* p, BIGNUM* q);
+int RSA_set0_crt_params(RSA* rsa, BIGNUM* dp, BIGNUM* dq, BIGNUM* iq);
+void RSA_get0_key(const RSA* rsa, const BIGNUM** n, const BIGNUM** e, const BIGNUM** d);
+void RSA_get0_factors(const RSA* rsa, const BIGNUM** p, const BIGNUM** q);
+void RSA_get0_crt_params(const RSA* rsa, const BIGNUM** dp, const BIGNUM** dq, const BIGNUM** iq);
+int RSA_blinding_on(RSA* rsa, BN_CTX* ctx);
 #ifdef __cplusplus
 }
 #endif

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslConfig.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: SharkSslOsslConfig.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -54,9 +54,22 @@
 #define SHARKSSL_OSSL_COMPONENT_PKEY       0x100
 #define SHARKSSL_OSSL_COMPONENT_ALL        0x1FF
 
+/* Enable the CMAC interface for native AES key sizes in the EVP cipher component. */
+#ifndef SHARKSSL_OSSL_ENABLE_CMAC
+#define SHARKSSL_OSSL_ENABLE_CMAC 0
+#endif
+
 /* Opt in to legacy SHA-1 digests on builds with native SHA-1 support. */
 #ifndef SHARKSSL_OSSL_ENABLE_SHA1
 #define SHARKSSL_OSSL_ENABLE_SHA1 0
+#endif
+
+/* NTPv4 uses the first four MD5 bytes of an IPv6 address as its reference ID. */
+#ifndef SHARKSSL_OSSL_NTPSEC_REFID
+#define SHARKSSL_OSSL_NTPSEC_REFID 0
+#endif
+#ifndef SHARKSSL_OSSL_ENABLE_MD5
+#define SHARKSSL_OSSL_ENABLE_MD5 SHARKSSL_OSSL_NTPSEC_REFID
 #endif
 
 /* Hosted read-only file BIOs. Leave disabled on targets without stdio. */
@@ -72,6 +85,12 @@
 /* Accept message/info trace registrations without
    retaining or invoking their callbacks. TLS processing is unaffected. */
 /* Optional per-connection application pointers and decoded DNS/IP SAN views. */
+#ifndef SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+#define SHARKSSL_OSSL_ENABLE_TLS_INSPECTION 0
+#endif
+#ifndef SHARKSSL_OSSL_ENABLE_POSIX_THREADS
+#define SHARKSSL_OSSL_ENABLE_POSIX_THREADS 0
+#endif
 #ifndef SHARKSSL_OSSL_EX_DATA_SLOTS
 #define SHARKSSL_OSSL_EX_DATA_SLOTS 0
 #endif
@@ -84,6 +103,55 @@
 
 #ifndef SHARKSSL_OSSL_ENABLE_TRACE_STUBS
 #define SHARKSSL_OSSL_ENABLE_TRACE_STUBS 0
+#endif
+
+/* Hide newer aliases when a 1.1 application supplies its own OpenSSL 3 fallbacks. */
+#ifndef SHARKSSL_OSSL_API_1_1
+#define SHARKSSL_OSSL_API_1_1 0
+#endif
+
+/* Raw X25519 keys and EVP key agreement. */
+#ifndef SHARKSSL_OSSL_ENABLE_X25519
+#define SHARKSSL_OSSL_ENABLE_X25519 0
+#endif
+/* Low-level 1.1 BN/RSA key components, cipher and random compatibility. */
+#ifndef SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+#ifdef SHARKSSL_OSSL_ENABLE_SSH
+#define SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO SHARKSSL_OSSL_ENABLE_SSH
+#else
+#define SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO 0
+#endif
+#endif
+
+/* Read-only CMS SignedData with native offline signer paths. */
+#ifndef SHARKSSL_OSSL_ENABLE_CMS
+#define SHARKSSL_OSSL_ENABLE_CMS 0
+#endif
+
+/* Extended SignedData inspection, certificate stores and large memory BIOs. */
+#ifndef SHARKSSL_OSSL_ENABLE_CMS_READER
+#ifdef SHARKSSL_OSSL_RAUC_READER
+#define SHARKSSL_OSSL_ENABLE_CMS_READER 1
+#else
+#define SHARKSSL_OSSL_ENABLE_CMS_READER 0
+#endif
+#endif
+#if SHARKSSL_OSSL_ENABLE_CMS_READER && !SHARKSSL_OSSL_ENABLE_CMS
+#error CMS reader support requires CMS
+#endif
+
+/* Export selected unprefixed symbols for headerless configure/link checks. */
+#ifndef SHARKSSL_OSSL_ENABLE_LINK_ALIASES
+#define SHARKSSL_OSSL_ENABLE_LINK_ALIASES 0
+#endif
+
+/* Hosted OpenSSL 1.1 compatibility. */
+#ifndef SHARKSSL_OSSL_ENABLE_COMPAT11
+#define SHARKSSL_OSSL_ENABLE_COMPAT11 0
+#endif
+/* The hosted EAP peer supplies the per-connection credential and session adapter. */
+#ifndef SHARKSSL_OSSL_ENABLE_EAP
+#define SHARKSSL_OSSL_ENABLE_EAP 0
 #endif
 
 /* Outbound TLS with TF-M/PSA cryptography and a compiled trust list. */
@@ -109,8 +177,14 @@
 #define SHARKSSL_OSSL_HAS_PEM_FILES ((SHARKSSL_OSSL_COMPONENTS & SHARKSSL_OSSL_COMPONENT_PEM_FILES) != 0)
 #define SHARKSSL_OSSL_HAS_DISPATCHER ((SHARKSSL_OSSL_COMPONENTS & SHARKSSL_OSSL_COMPONENT_DISPATCHER) != 0)
 #define SHARKSSL_OSSL_HAS_PKEY ((SHARKSSL_OSSL_COMPONENTS & SHARKSSL_OSSL_COMPONENT_PKEY) != 0)
+#if SHARKSSL_OSSL_ENABLE_CMAC && !SHARKSSL_OSSL_HAS_EVP_GCM
+#error CMAC requires the EVP cipher component
+#endif
 #if SHARKSSL_OSSL_HAS_PKEY && (!SHARKSSL_OSSL_HAS_BIO || !SHARKSSL_OSSL_HAS_EVP_HASH)
 #error PKEY requires the BIO and EVP_HASH components
+#endif
+#if SHARKSSL_OSSL_ENABLE_X25519 && !SHARKSSL_OSSL_HAS_PKEY
+#error X25519 requires the PKEY component
 #endif
 
 /* Embedded clients link the sharkSslCAList defined by the shipped

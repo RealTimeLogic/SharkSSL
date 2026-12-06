@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SoDispCon.h 7038 2026-11-30 20:47:21Z wini $
+ *   $Id: SoDispCon.h 7062 2026-12-02 18:27:38Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2006 - 2026
  *

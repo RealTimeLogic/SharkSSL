@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id$
+ *   $Id: SharkSslOsslDispatcher.h 7075 2026-12-03 03:26:20Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -43,11 +43,11 @@ struct SoDisp;
 struct BaTimer;
 
 /** @file
- * @brief Run TLS clients with an application-owned SoDisp and BaTimer.
+ * @brief Run TLS clients with the application's [SoDisp socket dispatcher and BaTimer timer manager](@ref SharkSslOpenSsl_dispatcher_services).
  * @see SharkSslOpenSslDispatcher
  */
 /** @defgroup SharkSslOsslDispatcherApi TLS dispatcher helper
- * @brief Manage TLS connections with shared socket and timer services.
+ * @brief Manage TLS connections with a shared [SoDisp socket dispatcher and BaTimer timer manager](@ref SharkSslOpenSsl_dispatcher_services).
  * @details See @ref SharkSslOpenSslDispatcher for startup and an example.
  * @{ */
 

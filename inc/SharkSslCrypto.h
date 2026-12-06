@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslCrypto.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslCrypto.h 7084 2026-12-03 21:14:09Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -37,6 +37,7 @@
 
 #define SHARKSSL_LIB 1
 #include "SharkSSL.h"
+#include <stddef.h>
 #if SHARKSSL_USE_MLDSA
 #include "SharkSslKeccak.h"
 #endif
@@ -50,6 +51,7 @@
 #define SHARKSSL_SHA512_HASH_LEN    64
 #define SHARKSSL_POLY1305_HASH_LEN  16
 
+#define SHARKSSL_AES_BLOCK_LEN      16
 #define SHARKSSL_MD5_BLOCK_LEN      64
 #define SHARKSSL_SHA1_BLOCK_LEN     64
 #define SHARKSSL_SHA256_BLOCK_LEN   64
@@ -289,6 +291,23 @@ typedef struct SharkSslAesCtx
    #endif
    #endif
 } SharkSslAesCtx;
+
+#if (SHARKSSL_ENABLE_AES_CMAC && (!SHARKSSL_PSA_CONSUMER)) || defined(__DOXYGEN__)
+/** \ingroup RayCryptoAES
+ * Caller-owned state for an incremental AES cipher-based message authentication
+ * code (CMAC). Requires SHARKSSL_ENABLE_AES_CMAC=1 and SHARKSSL_PSA_CONSUMER=0.
+ * Copy an initialized context by value to continue two messages from the same
+ * prefix. Clear each copy with SharkSslAesCmacCtx_destructor when finished.
+ */
+typedef struct SharkSslAesCmacCtx
+{
+   SharkSslAesCtx aes;
+   U8 subkey[SHARKSSL_AES_BLOCK_LEN];
+   U8 chain[SHARKSSL_AES_BLOCK_LEN];
+   U8 pending[SHARKSSL_AES_BLOCK_LEN];
+   U8 pendingLen;
+} SharkSslAesCmacCtx;
+#endif
 
 typedef enum
 {
@@ -923,6 +942,43 @@ SHARKSSL_API SHARKSSL_AES_API_STATUS SharkSslAesCtx_decrypt(SharkSslAesCtx *ctx,
     \ingroup RayCryptoAES
 */
 SHARKSSL_API SHARKSSL_AES_API_STATUS SharkSslAesCtx_encrypt(SharkSslAesCtx *ctx, U8 input[16], U8 output[16]);
+
+#if (SHARKSSL_ENABLE_AES_CMAC && (!SHARKSSL_PSA_CONSUMER)) || defined(__DOXYGEN__)
+/** \ingroup RayCryptoAES
+ * Start a message with a native AES key. The context stores the expanded key.
+ * \param[out] o Caller-owned context to initialize. A failed call clears it
+ *               when the pointer is non-NULL.
+ * \param[in] key Key bytes. The caller may release the key after this call.
+ * \param[in] keyLen Key length in bytes. Use 16, 24 or 32 for an AES key size
+ *                   enabled in this build.
+ * \return 0 on success or -1 for a NULL context, NULL key or unsupported length.
+ */
+SHARKSSL_API int SharkSslAesCmacCtx_constructor(SharkSslAesCmacCtx *o, const U8 *key, U8 keyLen);
+
+/** \ingroup RayCryptoAES
+ * Append the next part of the message. Call this function for each chunk,
+ * in message order.
+ * \param[in,out] o Initialized CMAC context.
+ * \param[in] data Message bytes. May be NULL when len is zero.
+ * \param[in] len Number of bytes to append. Zero leaves the context unchanged.
+ */
+SHARKSSL_API void SharkSslAesCmacCtx_append(SharkSslAesCmacCtx *o, const U8 *data, size_t len);
+
+/** \ingroup RayCryptoAES
+ * Write the tag for all bytes appended so far. To authenticate an empty
+ * message, call this function immediately after initialization.
+ * \param[in] o Initialized CMAC context. It retains the message state.
+ * \param[out] mac Caller-owned output buffer of at least 16 bytes, separate
+ *                 from the context. Receives the full authentication tag.
+ */
+SHARKSSL_API void SharkSslAesCmacCtx_finish(SharkSslAesCmacCtx *o, U8 mac[SHARKSSL_AES_BLOCK_LEN]);
+
+/** \ingroup RayCryptoAES
+ * Clear the key schedule and buffered message data.
+ * \param[in,out] o Caller-owned CMAC context to clear.
+ */
+#define SharkSslAesCmacCtx_destructor(o) sharkssl_clear((o), sizeof(SharkSslAesCmacCtx))
+#endif
 
 #if SHARKSSL_ENABLE_AES_CBC
 /** Encrypt

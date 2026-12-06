@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: sslerr.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: sslerr.h 7089 2026-12-04 02:51:11Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -43,6 +43,10 @@
 #define SSL_R_BAD_WRITE_RETRY 127
 #define SSL_R_BIO_NOT_SET 128
 #define SSL_R_CERTIFICATE_VERIFY_FAILED 134
+#define SSL_R_HTTP_REQUEST 156
+#define SSL_R_NO_SHARED_CIPHER 193
+#define SSL_R_UNSUPPORTED_PROTOCOL 258
+#define SSL_R_WRONG_VERSION_NUMBER 267
 #define SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE 199
 #define SSL_R_BAD_LENGTH 271
 #define SSL_R_UNEXPECTED_EOF_WHILE_READING 294

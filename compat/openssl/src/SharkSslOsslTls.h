@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslTls.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: SharkSslOsslTls.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -39,6 +39,7 @@
 
 #ifndef _SharkSslOsslTls_h
 #define _SharkSslOsslTls_h
+#include <SharkSSL_cfg.h>
 #include <openssl/ssl.h>
 #if !SHARKSSL_OSSL_HAS_TLS
 #error This source requires the TLS component
@@ -46,6 +47,17 @@
 #include "SharkSslOsslBio.h"
 #include "SharkSslOsslErr.h"
 #include <SharkSSL.h>
+#if SHARKSSL_OSSL_ENABLE_POSIX_THREADS
+#include <pthread.h>
+#if !SHARKSSL_RNG_MULTITHREADED
+#error The threaded adapter requires a thread-safe native RNG
+#endif
+#define SharkSslOsslTls_lock(ctx) pthread_mutex_lock(&(ctx)->lock)
+#define SharkSslOsslTls_unlock(ctx) pthread_mutex_unlock(&(ctx)->lock)
+#else
+#define SharkSslOsslTls_lock(ctx) ((void)(ctx))
+#define SharkSslOsslTls_unlock(ctx) ((void)(ctx))
+#endif
 
 #if SHARKSSL_OSSL_PSA_CLIENT
 #if !SHARKSSL_PSA_CONSUMER || !SHARKSSL_SSL_CLIENT_CODE || SHARKSSL_SSL_SERVER_CODE || SHARKSSL_ENABLE_CLIENT_AUTH || !SHARKSSL_ENABLE_CA_LIST
@@ -75,6 +87,10 @@ typedef struct
 {
    int minVersion;
    int maxVersion;
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   uint64_t options;
+   int securityLevel;
+#endif
    U16 ciphers12[9];
    U16 ciphers13[3];
    U8 count12;
@@ -84,6 +100,11 @@ typedef struct
 
 struct SharkSslOsslVerifyParam
 {
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+   time_t verifyTime;
+   unsigned long verifyFlags;
+   int useVerifyTime;
+#endif
    char* hostname;
    unsigned int hostflags;
    U8 ip[16];
@@ -91,8 +112,64 @@ struct SharkSslOsslVerifyParam
    U8 numericHostAsIp; /* SSL_set1_host also accepts IP literals. */
 };
 
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+typedef void (*SharkSslOsslMsgCallback)(int, int, int, const void*, size_t, SSL*, void*);
+typedef struct SharkSslOsslRecord
+{
+   struct SharkSslOsslRecord* next;
+   U32 length;
+   U8 type;
+} SharkSslOsslRecord;
+
+typedef struct
+{
+   U8 header[4];
+   unsigned used;
+   size_t length;
+   U8* message;
+} SharkSslOsslFragment;
+
+typedef struct
+{
+   SharkSslOsslMsgCallback message;
+   void* messageArg;
+   int protectedWrite, traceError;
+   SharkSslOsslRecord* first;
+   SharkSslOsslRecord* last;
+   SharkSslOsslFragment fragment[2];
+   U8 finished[2][64];
+   U8 finishedLen[2];
+} SharkSslOsslTrace;
+void SharkSslOsslTrace_protocol(void* arg, U8 sending, U8 type, const U8* data, U32 length);
+void SharkSslOsslTrace_sent(SSL* ssl, const U8* data, size_t length);
+void SharkSslOsslTrace_reset(SharkSslOsslTrace* trace);
+size_t SharkSslOsslTrace_finished(const SSL* ssl, void* out, size_t cap, int sending);
+#endif
+
 struct SharkSslOsslCtx
 {
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   SharkSslOsslMsgCallback message;
+   void* messageArg;
+   void (*infoCallback)(const SSL*, int, int);
+#endif
+#if SHARKSSL_OSSL_ENABLE_POSIX_THREADS
+   pthread_mutex_t lock;
+   struct stack_st_X509_OBJECT* storeObjects;
+#endif
+#if SHARKSSL_OSSL_ENABLE_EAP
+   void* appData;
+   struct SharkSslEapStore* eapStore;
+   struct SharkSslEapSession* sessions;
+   void (*removeSession)(SSL_CTX*, struct SharkSslEapSession*);
+   int quietShutdown;
+   long cacheMode;
+   unsigned long eapOptions;
+#endif
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   volatile long connects, connectsGood;
+   int requirePostAuth;
+#endif
    SharkSsl* alternate; /* Created only when TLS_method uses the other role. */
    unsigned int connections;
    int flexible;
@@ -112,29 +189,70 @@ struct SharkSslOsslCtx
    SSL_CTX_alpn_select_cb_func alpnSelect;
    void* alpnArg;
    long mode;
+   long sessionTimeout;
+   U8 preferServerCiphers;
    int verifyMode;
    X509_VERIFY_PARAM verifyParam;
 #if SHARKSSL_ENABLE_CERT_VERIFY_HOOK
    SSL_verify_cb verifyCallback;
 #endif
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   X509* localCertificate;
+   int unsupportedPolicy;
+#if SHARKSSL_OSSL_ENABLE_CMS
+   int cmsPurpose;
+#endif
+#endif
    int invalidSettings;
    volatile long references;
 };
 
+struct SharkSslOsslX509StoreCtx
+{
+   SSL* ssl;
+   X509* current;
+   int depth;
+   int error;
+#if SHARKSSL_OSSL_ENABLE_CMS
+   X509_STORE* store;
+   STACK_OF(X509)* untrusted;
+   STACK_OF(X509)* verified;
+#endif
+};
+
 struct ssl_st
 {
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   SharkSslOsslTrace trace;
+#endif
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   unsigned char sessionId[32];
+   unsigned int sessionIdLen;
+   long sessionTime, sessionTimeout;
+   STACK_OF(X509)* presented;
+   STACK_OF(X509)* verified;
+   int chainError, requirePostAuth;
+#endif
 #if SHARKSSL_OSSL_EX_DATA_SLOTS
-   void* exData[SHARKSSL_OSSL_EX_DATA_SLOTS];
+   void* exData[SHARKSSL_OSSL_EX_DATA_SLOTS + SHARKSSL_OSSL_ENABLE_POSIX_THREADS];
+#endif
+#if SHARKSSL_OSSL_ENABLE_EAP
+   struct SharkSslEapState* eap;
 #endif
    SharkSsl_Role role;
    SSL_CTX* ctx;
    X509* peerCertificate;
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   STACK_OF(SSL_CIPHER)* configuredCiphers;
+   U8 readAhead;
+#endif
    SharkSslOsslTlsControls controls;
    SharkSslCon* native;
    BIO* rbio;
    BIO* wbio;
    X509_VERIFY_PARAM verifyParam;
    char* servername;
+   char* peername; /* DNS name from the peer certificate that passed verification. */
    U8* alpnList;
    U16 alpnListLen;
    const U8* plaintext;
@@ -165,8 +283,36 @@ struct ssl_st
    volatile long references;
 };
 
+#if SHARKSSL_OSSL_ENABLE_EAP
+int SharkSslEap_begin(SSL* ssl);
+void SharkSslEap_release(SSL* ssl);
+void SharkSslEap_offerSession(SSL* ssl);
+void SharkSslEap_handshakeDone(SSL* ssl);
+X509* SharkSslEap_verifyCert(SSL* ssl, const SharkSslCertInfo* leaf, int depth);
+void SharkSslEap_releaseCtx(SSL_CTX* ctx);
+int SharkSslEap_clear(SSL* ssl);
+int SharkSslEap_quiet(const SSL* ssl);
+SharkSsl* SharkSslEap_owner(SSL* ssl);
+int SharkSslEap_resumedPolicy(SSL* ssl);
+#endif
+
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+void SharkSslOsslTrace_attach(SSL* ssl);
+void SharkSslOsslTls_observeHandshake(SSL* ssl, int version, const U8* data, size_t length);
+int SharkSslOsslTls_verifiedChain(SSL* ssl, const SharkSslCertInfo* leaf);
+#endif
+
 #define SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT 65536U
 #define SHARKSSL_OSSL_TLS_CA_LIMIT 262144U
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+#define SHARKSSL_OSSL_TLS_CA_INPUT_LIMIT SHARKSSL_OSSL_TLS_CA_LIMIT
+#define SHARKSSL_OSSL_TLS_CA_COUNT 65535U /* Native U16 count. The byte limit applies first. */
+#define SHARKSSL_OSSL_TLS_CA_INPUT_COUNT SHARKSSL_OSSL_TLS_CA_COUNT
+#else
+#define SHARKSSL_OSSL_TLS_CA_INPUT_LIMIT SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT
+#define SHARKSSL_OSSL_TLS_CA_COUNT 128U
+#define SHARKSSL_OSSL_TLS_CA_INPUT_COUNT 16U
+#endif
 
 typedef enum
 {
@@ -176,6 +322,12 @@ typedef enum
    SharkSslOsslPem_Authorities
 } SharkSslOsslPemType;
 
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+BIO* SharkSslOsslPem11_frame(BIO* bio);
+SharkSslCert SharkSslOssl_privateKey(const EVP_PKEY* key);
+int SharkSslOsslTls_copyKey(SSL_CTX* ctx, SharkSslCert key);
+int SharkSslOsslX509_security(X509* cert, int level, int leaf, int anchor);
+#endif
 SharkSsl* SharkSslOsslTls_coordinator(SSL_CTX* ctx, SharkSsl_Role role);
 void SharkSslOsslTls_credentialsFree(SSL_CTX* ctx);
 int SharkSslOsslTls_loadPem(SSL_CTX* ctx, const char* pem, SharkSslOsslPemType type);

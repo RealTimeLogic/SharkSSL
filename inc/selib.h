@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: selib.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: selib.h 7051 2026-12-01 21:43:08Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -52,7 +52,7 @@
 /** @defgroup selib SharkSSL Socket Example Lib
     @ingroup SharkExamples
 
-The SharkSSL socket example library (selib) connects SharkSSL's TLS engine
+The [SharkSSL socket example library (selib)](@ref shark_example_rtos_ports) connects SharkSSL's TLS engine
 to TCP/IP sockets. Every [application protocol example library](@ref SharkSslProtocols)
 uses it for network I/O. Start with [CertCheck.c](@ref example_certcheck) to
 see a client connect, perform a TLS handshake and check a server certificate.

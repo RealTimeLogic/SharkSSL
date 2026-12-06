@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: asn1.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: asn1.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -40,6 +40,11 @@
 #ifndef SHARKSSL_EXPERIMENT_OPENSSL_ASN1_H
 #define SHARKSSL_EXPERIMENT_OPENSSL_ASN1_H
 #include <SharkSslOsslConfig.h>
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#define V_ASN1_UTCTIME 23
+#define V_ASN1_GENERALIZEDTIME 24
+#include <openssl/crypto.h>
+#endif
 #if SHARKSSL_OSSL_HAS_TLS
 #include <openssl/types.h>
 /* Read-only certificate metadata. The owning X509 retains the bytes. */
@@ -47,6 +52,9 @@ struct SharkSslOsslAsn1String
 {
    const unsigned char* data;
    int length;
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   unsigned char type;
+#endif
 };
 #define ASN1_STRING_length SharkSslOssl_ASN1_STRING_length
 #define ASN1_STRING_get0_data SharkSslOssl_ASN1_STRING_get0_data
@@ -55,8 +63,50 @@ extern "C" {
 #endif
 int ASN1_STRING_length(const ASN1_STRING* value);
 const unsigned char* ASN1_STRING_get0_data(const ASN1_STRING* value);
+
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+struct stack_st_ASN1_OBJECT;
+#define ASN1_STRFLGS_UTF8_CONVERT 0x10
+#define V_ASN1_BIT_STRING 3
+#define ASN1_STRING_type SharkSslOssl_ASN1_STRING_type
+#define ASN1_OCTET_STRING_free SharkSslOssl_ASN1_OCTET_STRING_free
+int ASN1_STRING_type(const ASN1_STRING* value);
+#define i2a_ASN1_INTEGER SharkSslOssl_i2a_ASN1_INTEGER
+int i2a_ASN1_INTEGER(BIO* bio, const ASN1_INTEGER* value);
+void ASN1_OCTET_STRING_free(ASN1_OCTET_STRING* value);
+#define ASN1_STRFLGS_ESC_CTRL 2
+#define ASN1_OBJECT_free SharkSslOssl_ASN1_OBJECT_free
+#define ASN1_STRING_to_UTF8 SharkSslOssl_ASN1_STRING_to_UTF8
+#define ASN1_INTEGER_to_BN SharkSslOssl_ASN1_INTEGER_to_BN
+#define ASN1_BIT_STRING_get_bit SharkSslOssl_ASN1_BIT_STRING_get_bit
+#define sk_ASN1_OBJECT_num SharkSslOssl_sk_ASN1_OBJECT_num
+#define sk_ASN1_OBJECT_value SharkSslOssl_sk_ASN1_OBJECT_value
+#define sk_ASN1_OBJECT_pop_free SharkSslOssl_sk_ASN1_OBJECT_pop_free
+void ASN1_OBJECT_free(ASN1_OBJECT *object);
+int ASN1_STRING_to_UTF8(unsigned char **out, const ASN1_STRING *value);
+BIGNUM *ASN1_INTEGER_to_BN(const ASN1_INTEGER *value, BIGNUM *out);
+int ASN1_BIT_STRING_get_bit(const ASN1_BIT_STRING *bits, int index);
+int sk_ASN1_OBJECT_num(const STACK_OF(ASN1_OBJECT) *list);
+ASN1_OBJECT *sk_ASN1_OBJECT_value(const STACK_OF(ASN1_OBJECT) *list, int i);
+void sk_ASN1_OBJECT_pop_free(STACK_OF(ASN1_OBJECT) *list, void (*release)(ASN1_OBJECT *));
+#define ASN1_BIT_STRING_free OPENSSL_free
+#endif
+
 #ifdef __cplusplus
 }
 #endif
 #endif /* SHARKSSL_OSSL_HAS_TLS */
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+typedef struct { union { ASN1_TIME* utctime; } value; } ASN1_TYPE;
+#define ASN1_TIME_print SharkSslOssl_ASN1_TIME_print
+#ifdef __cplusplus
+extern "C" {
+#endif
+int ASN1_TIME_print(BIO* bio, const ASN1_TIME* value);
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+
 #endif

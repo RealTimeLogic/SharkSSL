@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslBio.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslBio.c 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -65,6 +65,25 @@ static int fileDestroy(BIO* bio)
    return 1;
 }
 
+static int fileWrite(BIO* bio, const char* data, size_t size, size_t* count)
+{
+   FILE* file = (FILE*)bio->data;
+   *count = fwrite(data, 1, size, file);
+   if (*count < size && ferror(file))
+   {
+      ERR_raise(ERR_LIB_BIO, SHARKSSL_OSSL_R_IO_FAILURE);
+   }
+   return *count != 0;
+}
+
+static int filePuts(BIO* bio, const char* text)
+{
+   size_t count, size = strlen(text);
+   if (size > INT_MAX)
+      return -1;
+   return fileWrite(bio, text, size, &count) || !size ? (int)count : -1;
+}
+
 static long fileCtrl(BIO* bio, int command, long value, void* ptr)
 {
    FILE* file = (FILE*)bio->data;
@@ -90,7 +109,8 @@ static long fileCtrl(BIO* bio, int command, long value, void* ptr)
       }
       case BIO_CTRL_EOF: return file && feof(file);
       case BIO_CTRL_RESET: return file ? fseek(file, 0, SEEK_SET) : -1;
-      case BIO_CTRL_FLUSH: return 1;
+      case BIO_CTRL_FLUSH: return file && fflush(file) == 0;
+      case BIO_C_FILE_TELL: return file ? ftell(file) : -1;
       case BIO_C_GET_FILE_PTR:
          if (ptr)
          {
@@ -114,8 +134,26 @@ static int fileCreate(BIO* bio)
 const BIO_METHOD* BIO_s_file(void)
 {
    static const BIO_METHOD method = {
-      BIO_TYPE_FILE, "FILE pointer", 0, fileRead, NULL, fileCtrl, fileCreate, fileDestroy, NULL, NULL, NULL};
+      BIO_TYPE_FILE, "FILE pointer", 0, fileRead, fileWrite, fileCtrl, fileCreate, fileDestroy, filePuts, NULL, NULL};
    return &method;
+}
+
+BIO* BIO_new_fp(FILE* file, int flags)
+{
+   BIO* bio;
+   if (!file || (flags & ~(BIO_CLOSE | BIO_FP_TEXT)))
+   {
+      ERR_raise(ERR_LIB_BIO, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+      return NULL;
+   }
+   bio = BIO_new(BIO_s_file());
+   if (bio)
+   {
+      bio->data = file;
+      bio->shutdown = flags & BIO_CLOSE;
+      bio->initialized = 1;
+   }
+   return bio;
 }
 
 BIO* BIO_new_file(const char* path, const char* mode)
@@ -392,6 +430,38 @@ BIO_ctrl_wpending(BIO* bio)
 {
    long length = BIO_ctrl(bio, BIO_CTRL_WPENDING, 0, NULL);
    return length > 0 ? (size_t)length : 0;
+}
+
+int BIO_gets(BIO* bio, char* text, int size)
+{
+   int count = 0;
+   if (!bio || !text || size <= 0)
+   {
+      return 0;
+   }
+   if (BIO_method_type(bio) != BIO_TYPE_MEM
+#if SHARKSSL_OSSL_ENABLE_FILE_BIO
+       && BIO_method_type(bio) != BIO_TYPE_FILE
+#endif
+      )
+   {
+      return -2;
+   }
+   while (count < size - 1)
+   {
+      int n = BIO_read(bio, text + count, 1);
+      if (n != 1)
+      {
+         text[count] = 0;
+         return count ? count : n;
+      }
+      if (text[count++] == '\n')
+      {
+         break;
+      }
+   }
+   text[count] = 0;
+   return count;
 }
 
 int

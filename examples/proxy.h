@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: proxy.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: proxy.h 7051 2026-12-01 21:43:08Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2016 - 2026
  *
@@ -40,7 +40,7 @@
 
 /** \file proxy.h
  * \ingroup SharkProxy
- * Optional proxy configuration for the SharkMQ example library.
+ * Optional proxy configuration for [SharkMQ](@ref SMQLib), the TLS-enabled [SMQ](https://realtimelogic.com/products/simplemq/) messaging client.
  */
 
 /** \defgroup SharkProxy SharkMQ proxy connections

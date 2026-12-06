@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSSLParseKey.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSSLParseKey.c 7046 2026-12-01 03:46:36Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -60,7 +60,7 @@ int main (int argc, char **argv)
    U8 cert_type;
 
    initVars();
-   printRev("$Id: SharkSSLParseKey.c 7039 2026-11-30 20:47:43Z wini $");
+   printRev("$Id: SharkSSLParseKey.c 7046 2026-12-01 03:46:36Z gianluca $");
 
    if (argc < 2)
    {

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: evp.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: evp.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -40,28 +40,51 @@
 #ifndef SHARKSSL_EXPERIMENT_OSSL_EVP_H
 #define SHARKSSL_EXPERIMENT_OSSL_EVP_H
 #include <SharkSslOsslConfig.h>
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#include <openssl/bio.h>
+#endif
+#include <openssl/crypto.h>
 #include <openssl/types.h>
 #include <openssl/params.h>
 #include <openssl/evp_hash.h>
 /* The adapter uses static algorithm descriptors. */
 #define OpenSSL_add_all_algorithms() ((void)0)
+#define OpenSSL_add_all_ciphers() OpenSSL_add_all_algorithms()
+#define OpenSSL_add_all_digests() OpenSSL_add_all_algorithms()
+#define EVP_MAX_KEY_LENGTH 64
 #define EVP_cleanup() ((void)0)
 #if SHARKSSL_OSSL_HAS_EVP_GCM
 #include <openssl/obj_mac.h>
+#if SHARKSSL_OSSL_ENABLE_CMAC
+#define EVP_CIPH_CBC_MODE 0x2
+#define EVP_aes_128_cbc SharkSslOssl_EVP_aes_128_cbc
+#define EVP_aes_192_cbc SharkSslOssl_EVP_aes_192_cbc
+#define EVP_aes_256_cbc SharkSslOssl_EVP_aes_256_cbc
+#endif
+#define EVP_CIPH_CFB_MODE 0x3
+#define EVP_CIPH_CTR_MODE 0x5
+#define EVP_aes_128_ctr SharkSslOssl_EVP_aes_128_ctr
+#define EVP_aes_192_ctr SharkSslOssl_EVP_aes_192_ctr
+#define EVP_aes_256_ctr SharkSslOssl_EVP_aes_256_ctr
 #define EVP_CIPH_GCM_MODE 0x6
+#if !SHARKSSL_OSSL_API_1_1
+#define EVP_CIPHER_fetch SharkSslOssl_EVP_CIPHER_fetch
+#define EVP_CIPHER_free SharkSslOssl_EVP_CIPHER_free
+#define EVP_CIPHER_get0_name SharkSslOssl_EVP_CIPHER_get0_name
+#define EVP_CIPHER_CTX_get_mode EVP_CIPHER_CTX_mode
+#endif
 #define EVP_CIPHER_get_nid SharkSslOssl_EVP_CIPHER_get_nid
 #define EVP_CIPHER_get_mode SharkSslOssl_EVP_CIPHER_get_mode
 #define EVP_get_cipherbynid SharkSslOssl_EVP_get_cipherbynid
 #define EVP_CIPHER_nid EVP_CIPHER_get_nid
 #define EVP_CIPHER_mode EVP_CIPHER_get_mode
-#define EVP_CIPHER_name EVP_CIPHER_get0_name
+#define EVP_CIPHER_name SharkSslOssl_EVP_CIPHER_get0_name
 #define EVP_CIPHER_key_length EVP_CIPHER_get_key_length
 #define EVP_CIPHER_iv_length EVP_CIPHER_get_iv_length
 #define EVP_CIPHER_block_size EVP_CIPHER_get_block_size
 #define EVP_CIPHER_CTX_cipher EVP_CIPHER_CTX_get0_cipher
-#define EVP_CIPHER_CTX_get_mode(c) EVP_CIPHER_get_mode(EVP_CIPHER_CTX_get0_cipher(c))
 #define EVP_CIPHER_CTX_get_nid(c) EVP_CIPHER_get_nid(EVP_CIPHER_CTX_get0_cipher(c))
-#define EVP_CIPHER_CTX_mode EVP_CIPHER_CTX_get_mode
+#define EVP_CIPHER_CTX_mode(c) EVP_CIPHER_get_mode(EVP_CIPHER_CTX_get0_cipher(c))
 #define EVP_CIPHER_CTX_nid EVP_CIPHER_CTX_get_nid
 #define EVP_CIPHER_CTX_key_length EVP_CIPHER_CTX_get_key_length
 #define EVP_CIPHER_CTX_iv_length EVP_CIPHER_CTX_get_iv_length
@@ -74,18 +97,18 @@
 #define EVP_CipherFinal EVP_CipherFinal_ex
 #define EVP_EncryptFinal EVP_EncryptFinal_ex
 #define EVP_DecryptFinal EVP_DecryptFinal_ex
+#define EVP_aes_128_cfb128 SharkSslOssl_EVP_aes_128_cfb128
+#define EVP_aes_128_cfb EVP_aes_128_cfb128
 #define EVP_aes_128_gcm SharkSslOssl_EVP_aes_128_gcm
 #define EVP_aes_256_gcm SharkSslOssl_EVP_aes_256_gcm
-#define EVP_CIPHER_fetch SharkSslOssl_EVP_CIPHER_fetch
-#define EVP_CIPHER_free SharkSslOssl_EVP_CIPHER_free
 #define EVP_CIPHER_up_ref SharkSslOssl_EVP_CIPHER_up_ref
 #define EVP_CIPHER_get_key_length SharkSslOssl_EVP_CIPHER_get_key_length
 #define EVP_CIPHER_get_iv_length SharkSslOssl_EVP_CIPHER_get_iv_length
 #define EVP_CIPHER_get_block_size SharkSslOssl_EVP_CIPHER_get_block_size
-#define EVP_CIPHER_get0_name SharkSslOssl_EVP_CIPHER_get0_name
 #define EVP_CIPHER_CTX_new SharkSslOssl_EVP_CIPHER_CTX_new
 #define EVP_CIPHER_CTX_free SharkSslOssl_EVP_CIPHER_CTX_free
 #define EVP_CIPHER_CTX_reset SharkSslOssl_EVP_CIPHER_CTX_reset
+#define EVP_CIPHER_CTX_copy SharkSslOssl_EVP_CIPHER_CTX_copy
 #define EVP_CIPHER_CTX_get_key_length SharkSslOssl_EVP_CIPHER_CTX_get_key_length
 #define EVP_CIPHER_CTX_get_iv_length SharkSslOssl_EVP_CIPHER_CTX_get_iv_length
 #define EVP_CIPHER_CTX_get_block_size SharkSslOssl_EVP_CIPHER_CTX_get_block_size
@@ -115,8 +138,18 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Fetch supports compiled AES-128-GCM/AES-256-GCM, NULL library context, and
-   NULL/empty properties only. Contexts retain the fetched cipher reference. */
+/* Fetch accepts compiled AES algorithms, a NULL library context and NULL/empty
+   properties. Each cipher context retains its fetched descriptor. */
+#if SHARKSSL_OSSL_ENABLE_CMAC
+/* CBC descriptors select the AES key size for CMAC_Init. */
+const EVP_CIPHER* EVP_aes_128_cbc(void);
+const EVP_CIPHER* EVP_aes_192_cbc(void);
+const EVP_CIPHER* EVP_aes_256_cbc(void);
+#endif
+const EVP_CIPHER* EVP_aes_128_cfb128(void);
+const EVP_CIPHER* EVP_aes_128_ctr(void);
+const EVP_CIPHER* EVP_aes_192_ctr(void);
+const EVP_CIPHER* EVP_aes_256_ctr(void);
 const EVP_CIPHER* EVP_aes_128_gcm(void);
 int EVP_CIPHER_get_nid(const EVP_CIPHER* cipher);
 int EVP_CIPHER_get_mode(const EVP_CIPHER* cipher);
@@ -125,16 +158,17 @@ int EVP_CipherInit(EVP_CIPHER_CTX*, const EVP_CIPHER*, const unsigned char*, con
 int EVP_EncryptInit(EVP_CIPHER_CTX*, const EVP_CIPHER*, const unsigned char*, const unsigned char*);
 int EVP_DecryptInit(EVP_CIPHER_CTX*, const EVP_CIPHER*, const unsigned char*, const unsigned char*);
 const EVP_CIPHER* EVP_aes_256_gcm(void);
-EVP_CIPHER* EVP_CIPHER_fetch(OSSL_LIB_CTX*, const char*, const char*);
-void EVP_CIPHER_free(EVP_CIPHER*);
+EVP_CIPHER* SharkSslOssl_EVP_CIPHER_fetch(OSSL_LIB_CTX*, const char*, const char*);
+void SharkSslOssl_EVP_CIPHER_free(EVP_CIPHER*);
 int EVP_CIPHER_up_ref(EVP_CIPHER*);
 int EVP_CIPHER_get_key_length(const EVP_CIPHER*);
 int EVP_CIPHER_get_iv_length(const EVP_CIPHER*);
 int EVP_CIPHER_get_block_size(const EVP_CIPHER*);
-const char* EVP_CIPHER_get0_name(const EVP_CIPHER*);
+const char* SharkSslOssl_EVP_CIPHER_get0_name(const EVP_CIPHER*);
 EVP_CIPHER_CTX* EVP_CIPHER_CTX_new(void);
 void EVP_CIPHER_CTX_free(EVP_CIPHER_CTX*);
 int EVP_CIPHER_CTX_reset(EVP_CIPHER_CTX*);
+int EVP_CIPHER_CTX_copy(EVP_CIPHER_CTX* dst, const EVP_CIPHER_CTX* src);
 int EVP_CIPHER_CTX_get_key_length(const EVP_CIPHER_CTX*);
 int EVP_CIPHER_CTX_get_iv_length(const EVP_CIPHER_CTX*);
 int EVP_CIPHER_CTX_get_block_size(const EVP_CIPHER_CTX*);
@@ -161,8 +195,74 @@ int EVP_DecryptUpdate(EVP_CIPHER_CTX*, unsigned char*, int*, const unsigned char
 int EVP_CipherFinal_ex(EVP_CIPHER_CTX*, unsigned char*, int*);
 int EVP_EncryptFinal_ex(EVP_CIPHER_CTX*, unsigned char*, int*);
 int EVP_DecryptFinal_ex(EVP_CIPHER_CTX*, unsigned char*, int*);
+
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#define EVP_MAX_IV_LENGTH 16
+#ifndef EVP_CIPH_CBC_MODE
+#define EVP_CIPH_CBC_MODE 0x2
+#endif
+#define EVP_CIPH_OFB_MODE 4
+#define EVP_CIPH_FLAG_AEAD_CIPHER 0x200000
+#define EVP_CIPHER_flags(c) \
+    (EVP_CIPHER_mode(c) == EVP_CIPH_GCM_MODE ? EVP_CIPH_FLAG_AEAD_CIPHER : 0)
+#define EVP_CIPHER_CTX_flags(c) EVP_CIPHER_flags(EVP_CIPHER_CTX_cipher(c))
+#define EVP_PKEY_DSA 116
+#define EVP_PKEY_TLS1_PRF 1021
+#define EVP_des_ede3_ecb() EVP_get_cipherbyname("DES-EDE3-ECB")
+#define BIO_f_base64() SHARKSSL_OSSL_UNAVAILABLE(const BIO_METHOD*)
+#define EVP_md5_sha1() SHARKSSL_OSSL_UNAVAILABLE(const EVP_MD*)
+#endif
+
 #ifdef __cplusplus
 }
 #endif
 #endif /* SHARKSSL_OSSL_HAS_EVP_GCM */
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+#ifndef EVP_aes_256_cbc
+#define EVP_aes_256_cbc() SHARKSSL_OSSL_UNAVAILABLE(const EVP_CIPHER*)
+#endif
+#define EVP_CIPHER_CTX_set_padding(ctx,n) SHARKSSL_OSSL_UNAVAILABLE(int)
+#endif
+
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+#ifdef __cplusplus
+extern "C" {
+#endif
+#include <openssl/rsa.h>
+#if SHARKSSL_OSSL_HAS_PKEY
+#define i2d_PUBKEY SharkSslOssl_i2d_PUBKEY
+#define i2d_PublicKey SharkSslOssl_i2d_PublicKey
+int i2d_PUBKEY(const EVP_PKEY* key, unsigned char** out);
+int i2d_PublicKey(const EVP_PKEY* key, unsigned char** out);
+#endif
+#define EVP_PKEY_new SharkSslOssl_EVP_PKEY_new
+#define EVP_R_DECODE_ERROR 114
+#define EVP_PKEY_get0_RSA SharkSslOssl_EVP_PKEY_get0_RSA
+#define EVP_PKEY_get1_RSA SharkSslOssl_EVP_PKEY_get1_RSA
+#define EVP_PKEY_set1_RSA SharkSslOssl_EVP_PKEY_set1_RSA
+#define EVP_PKEY_cmp SharkSslOssl_EVP_PKEY_cmp
+EVP_PKEY* EVP_PKEY_new(void);
+RSA* EVP_PKEY_get0_RSA(const EVP_PKEY* key);
+RSA* EVP_PKEY_get1_RSA(EVP_PKEY* key);
+int EVP_PKEY_set1_RSA(EVP_PKEY* key, RSA* rsa);
+int EVP_PKEY_cmp(const EVP_PKEY* a, const EVP_PKEY* b);
+#if !SHARKSSL_OSSL_ENABLE_X25519
+#define EVP_PKEY_keygen_init(c) SHARKSSL_OSSL_UNAVAILABLE(int)
+#define EVP_PKEY_keygen(c,p) SHARKSSL_OSSL_UNAVAILABLE(int)
+#endif
+#define EVP_PKEY_CTX_set_rsa_keygen_bits(c,b) SHARKSSL_OSSL_UNAVAILABLE(int)
+#define EVP_CTRL_GCM_SET_IV_FIXED 0x12
+#define EVP_CTRL_GCM_IV_GEN 0x13
+#define EVP_CIPHER_CTX_set_key_length SharkSslOssl_EVP_CIPHER_CTX_set_key_length
+#define EVP_CIPHER_CTX_get_iv SharkSslOssl_EVP_CIPHER_CTX_get_iv
+#define EVP_CIPHER_CTX_set_iv SharkSslOssl_EVP_CIPHER_CTX_set_iv
+#define EVP_Cipher SharkSslOssl_EVP_Cipher
+int EVP_CIPHER_CTX_set_key_length(EVP_CIPHER_CTX* ctx,int bytes);
+int EVP_CIPHER_CTX_get_iv(const EVP_CIPHER_CTX* ctx,unsigned char* iv,size_t len);
+int EVP_CIPHER_CTX_set_iv(EVP_CIPHER_CTX* ctx,const unsigned char* iv,size_t len);
+int EVP_Cipher(EVP_CIPHER_CTX* ctx,unsigned char* out,const unsigned char* in,unsigned int size);
+#ifdef __cplusplus
+}
+#endif
+#endif
 #endif

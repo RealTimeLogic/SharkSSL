@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SMQ.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SMQ.h 7051 2026-12-01 21:43:08Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2014 - 2026
  *
@@ -64,7 +64,7 @@
 
 /** \defgroup SharkMQErrorCodes Error codes returned by function SharkMQ_getMessage
 \ingroup SharkMQ
-\anchor SharkMQErrorCodes Error codes returned by function #SharkMQ_getMessage
+\anchor SharkMQErrorCodes Errors returned by #SharkMQ_getMessage when the [SharkMQ](@ref SMQLib) client receives messages from an [SMQ](https://realtimelogic.com/products/simplemq/) broker.
 @{
 */
 
@@ -158,7 +158,11 @@
 
 #define SMQSTR(str) str, (sizeof(str)-1)
 
-/** SharkMQ structure.
+/** [SharkMQ](@ref SMQLib) is the secure version of the [SMQ](https://realtimelogic.com/ba/doc/en/SMQ.html) client.
+ *
+ * It uses SharkSSL to encrypt the connection to the broker. Applications can
+ * publish messages to topics, subscribe to topics, and send messages directly
+ * to other clients through the broker.
  */
 typedef struct SharkMQ
 {
@@ -314,6 +318,7 @@ extern "C" {
 
 /** \defgroup SMQLib_C C API
 \ingroup SMQLib
+\brief C functions for connecting to an [SMQ](https://realtimelogic.com/products/simplemq/) broker over TLS, subscribing to topics, and publishing messages.
 @{
 */
 

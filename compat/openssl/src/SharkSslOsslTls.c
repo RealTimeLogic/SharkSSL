@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslTls.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslTls.c 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -38,6 +38,10 @@
  */
 
 #include "SharkSslOsslTls.h"
+#include <openssl/opensslv.h>
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#include <stdio.h>
+#endif
 
 struct SharkSslOsslTlsCipher
 {
@@ -117,6 +121,133 @@ static const SSL_CIPHER* cipherById(U16 id)
    return NULL;
 }
 
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+STACK_OF(SSL_CIPHER)* SSL_get_ciphers(const SSL* ssl)
+{
+   if (!ssl)
+      return NULL;
+   STACK_OF(SSL_CIPHER)* list = ssl->configuredCiphers;
+   if (!list)
+   {
+      list = OPENSSL_zalloc(sizeof(*list));
+      if (!list)
+         return NULL;
+      list->items = OPENSSL_malloc(sizeof(cipherNames) / sizeof(cipherNames[0]) * sizeof(*list->items));
+      if (!list->items)
+      {
+         OPENSSL_free(list);
+         return NULL;
+      }
+      ((SSL*)ssl)->configuredCiphers = list;
+   }
+   list->count = 0;
+   for (int i = 0; i < ssl->controls.count13; ++i)
+      list->items[list->count++] = cipherById(ssl->controls.ciphers13[i]);
+   for (int i = 0; i < ssl->controls.count12; ++i)
+      list->items[list->count++] = cipherById(ssl->controls.ciphers12[i]);
+   return list;
+}
+
+int sk_SSL_CIPHER_find(STACK_OF(SSL_CIPHER)* list, const SSL_CIPHER* cipher)
+{
+   for (int i = 0; list && i < list->count; ++i)
+      if (list->items[i] == cipher)
+         return i;
+   return -1;
+}
+
+int SSL_CIPHER_is_aead(const SSL_CIPHER* cipher)
+{
+   return cipher != NULL; /* Every compiled suite uses GCM or Poly1305. */
+}
+int SSL_CIPHER_get_digest_nid(const SSL_CIPHER* cipher)
+{
+   (void)cipher;
+   return NID_undef; /* AEAD has no separate record MAC. */
+}
+int SSL_CIPHER_get_cipher_nid(const SSL_CIPHER* cipher)
+{
+   if (!cipher)
+      return NID_undef;
+   return strstr(cipher->name, "CHACHA20") ? NID_chacha20_poly1305 :
+          cipher->bits == 128 ? NID_aes_128_gcm : NID_aes_256_gcm;
+}
+int SSL_CIPHER_get_kx_nid(const SSL_CIPHER* cipher)
+{
+   if (!cipher)
+      return NID_undef;
+   return cipher->version == TLS1_3_VERSION ? NID_kx_any :
+          !strncmp(cipher->name, "ECDHE-", 6) ? NID_kx_ecdhe : NID_kx_dhe;
+}
+int SSL_CIPHER_get_auth_nid(const SSL_CIPHER* cipher)
+{
+   if (!cipher)
+      return NID_undef;
+   return cipher->version == TLS1_3_VERSION ? NID_auth_any :
+          strstr(cipher->name, "-ECDSA-") ? NID_auth_ecdsa : NID_auth_rsa;
+}
+char* SSL_CIPHER_description(const SSL_CIPHER* cipher, char* buffer, int size)
+{
+   char description[160], encryption[32];
+   if (!cipher)
+      return NULL;
+   int auth = SSL_CIPHER_get_auth_nid(cipher), kx = SSL_CIPHER_get_kx_nid(cipher);
+   snprintf(encryption, sizeof(encryption), "%s(%d)",
+            SSL_CIPHER_get_cipher_nid(cipher) == NID_chacha20_poly1305 ? "CHACHA20/POLY1305" : "AESGCM",
+            cipher->bits);
+   int count = snprintf(description, sizeof(description), "%-30s %-7s Kx=%-8s Au=%-5s Enc=%-22s Mac=AEAD\n",
+                        cipher->name, SSL_CIPHER_get_version(cipher),
+                        kx == NID_kx_any ? "any" : kx == NID_kx_ecdhe ? "ECDH" : "DH",
+                        auth == NID_auth_any ? "any" : auth == NID_auth_rsa ? "RSA" : "ECDSA", encryption);
+   if (count < 0 || (size_t)count >= sizeof(description) || (buffer && size <= count))
+      return NULL;
+   if (!buffer)
+      buffer = OPENSSL_malloc((size_t)count + 1);
+   if (buffer)
+      memcpy(buffer, description, (size_t)count + 1);
+   return buffer;
+}
+
+STACK_OF(SSL_CIPHER) * SSL_get1_supported_ciphers(SSL* ssl)
+{
+   if (!ssl)
+   {
+      return NULL;
+   }
+   STACK_OF(SSL_CIPHER)* list = OPENSSL_zalloc(sizeof(*list));
+   int n = ssl->controls.count13 + ssl->controls.count12;
+   if (!list)
+   {
+      return NULL;
+   }
+   list->items = OPENSSL_malloc((size_t)(n + 1) * sizeof(*list->items));
+   if (!list->items)
+   {
+      OPENSSL_free(list);
+      return NULL;
+   }
+   for (int i = 0; i < n; ++i)
+   {
+      int v13 = i < ssl->controls.count13;
+      const SSL_CIPHER* c =
+          cipherById(v13 ? ssl->controls.ciphers13[i] : ssl->controls.ciphers12[i - ssl->controls.count13]);
+      if (c && (!ssl->controls.minVersion || c->version >= ssl->controls.minVersion) &&
+          (!ssl->controls.maxVersion || c->version <= ssl->controls.maxVersion))
+      {
+         list->items[list->count++] = c;
+      }
+   }
+   return list;
+}
+void sk_SSL_CIPHER_free(STACK_OF(SSL_CIPHER) * list)
+{
+   if (list)
+   {
+      OPENSSL_free(list->items);
+      OPENSSL_free(list);
+   }
+}
+#endif
 const SSL_CIPHER* SSL_get_current_cipher(const SSL* ssl)
 {
    return ssl && ssl->ready ? cipherById(SharkSslCon_getCiphersuite(ssl->native)) : NULL;
@@ -250,6 +381,118 @@ int SSL_get_max_proto_version(const SSL* ssl)
    return ssl ? ssl->controls.maxVersion : 0;
 }
 
+#if SHARKSSL_OSSL_ENABLE_COMPAT11 && SHARKSSL_ENABLE_SELECT_CIPHERSUITE
+static int ruleName(const char* text, size_t length, const char* name)
+{
+   return strlen(name) == length && !memcmp(text, name, length);
+}
+
+/* Match selectors against the compiled, selectable TLS 1.2 suite table. */
+static int ruleMatches(const SSL_CIPHER* suite, const char* text, size_t len)
+{
+   if (ruleName(text, len, suite->name) || ruleName(text, len, "DEFAULT") ||
+       ruleName(text, len, "HIGH") || ruleName(text, len, "ALL"))
+      return 1;
+   if (ruleName(text, len, "ECDH") || ruleName(text, len, "ECDHE") ||
+       ruleName(text, len, "kECDHE") || ruleName(text, len, "kEECDH"))
+      return SSL_CIPHER_get_kx_nid(suite) == NID_kx_ecdhe;
+   if (ruleName(text, len, "DHE") || ruleName(text, len, "kDHE"))
+      return SSL_CIPHER_get_kx_nid(suite) == NID_kx_dhe;
+   if (ruleName(text, len, "aRSA"))
+      return SSL_CIPHER_get_auth_nid(suite) == NID_auth_rsa;
+   if (ruleName(text, len, "aECDSA") || ruleName(text, len, "ECDSA"))
+      return SSL_CIPHER_get_auth_nid(suite) == NID_auth_ecdsa;
+   int enc = SSL_CIPHER_get_cipher_nid(suite);
+   if (ruleName(text, len, "AES") || ruleName(text, len, "AESGCM"))
+      return enc == NID_aes_128_gcm || enc == NID_aes_256_gcm;
+   if (ruleName(text, len, "AES128")) return enc == NID_aes_128_gcm;
+   if (ruleName(text, len, "AES256")) return enc == NID_aes_256_gcm;
+   if (ruleName(text, len, "CHACHA20")) return enc == NID_chacha20_poly1305;
+   static const char* const absent[] = {"EXP", "LOW", "MEDIUM", "kDH", "kECDH", "DSS",
+      "aDSS", "PSK", "SRP", "kRSA", "aNULL", "eNULL", "SHA1", "AESCCM"};
+   for (size_t i = 0; i < sizeof(absent)/sizeof(absent[0]); ++i)
+      if (ruleName(text, len, absent[i])) return 0;
+   for (const SSL_CIPHER* p = cipherNames; p->id; ++p)
+      if (p->selectable && p->version == TLS1_2_VERSION && ruleName(text, len, p->name)) return 0;
+   return -1;
+}
+
+static int cipherRules(SharkSslOsslTlsControls* controls, const char* text)
+{
+   U16 ids[9];
+   U8 excluded[sizeof(cipherNames) / sizeof(cipherNames[0])] = {0};
+   U8 count = 0;
+   int level = controls->securityLevel;
+   while (*text)
+   {
+      const char* end = strchr(text, ':');
+      if (!end) end = text + strlen(text);
+      int remove = *text == '!' || *text == '-';
+      int permanent = *text == '!';
+      if (remove) ++text;
+      if (text == end || *text == '+' || end[-1] == '+')
+         return 0;
+      if (*text == '@')
+      {
+         if (remove || end - text != 11 || memcmp(text, "@SECLEVEL=", 10) ||
+             text[10] < '0' || text[10] > '2')
+            return 0;
+         level = text[10] - '0';
+      }
+      else
+      {
+         /* An unknown exclusion could silently broaden the requested policy. */
+         for (const char* p = text; p < end;)
+         {
+            const char* plus = memchr(p, '+', (size_t)(end - p));
+            const char* stop = plus ? plus : end;
+            if (!cipherNames[0].id || ruleMatches(cipherNames, p, (size_t)(stop - p)) < 0)
+               return 0;
+            p = plus ? plus + 1 : end;
+         }
+         for (size_t i = 0; cipherNames[i].id; ++i)
+         {
+            const SSL_CIPHER* suite = &cipherNames[i];
+            if (suite->version != TLS1_2_VERSION || !suite->selectable || excluded[i])
+               continue;
+            const char* atom = text;
+            while (atom < end)
+            {
+               const char* plus = memchr(atom, '+', (size_t)(end - atom));
+               const char* stop = plus ? plus : end;
+               if (!ruleMatches(suite, atom, (size_t)(stop - atom)))
+                  break;
+               atom = plus ? plus + 1 : end;
+            }
+            if (atom != end) continue;
+            U8 j = 0;
+            while (j < count && ids[j] != suite->id) ++j;
+            if (remove)
+            {
+               excluded[i] = (U8)permanent;
+               if (j < count)
+               {
+                  --count;
+                  memmove(ids + j, ids + j + 1, (count - j) * sizeof(*ids));
+               }
+            }
+            else if (j == count)
+               ids[count++] = suite->id;
+         }
+      }
+      if (*end && !end[1]) return 0;
+      text = *end ? end + 1 : end;
+   }
+   if (!count)
+      return 0;
+   memcpy(controls->ciphers12, ids, count * sizeof(*ids));
+   controls->count12 = count;
+   controls->selected |= 1;
+   controls->securityLevel = level;
+   return 1;
+}
+#endif
+
 static int setCiphers(SharkSslOsslTlsControls* controls, const char* names, int version)
 {
 #if SHARKSSL_ENABLE_SELECT_CIPHERSUITE
@@ -260,6 +503,11 @@ static int setCiphers(SharkSslOsslTlsControls* controls, const char* names, int 
    {
       return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
    }
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   if (version == TLS1_2_VERSION)
+      return cipherRules(controls, names) ? 1 :
+         SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+#endif
    while (*token)
    {
       const SSL_CIPHER* p;
@@ -351,12 +599,21 @@ int SSL_set_ciphersuites(SSL* ssl, const char* names)
 
 static int allowed(const SharkSslOsslTlsControls* controls, int version)
 {
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   if (controls->options & (version == TLS1_2_VERSION ? SSL_OP_NO_TLSv1_2 : SSL_OP_NO_TLSv1_3))
+      return 0;
+#endif
    return (!controls->minVersion || controls->minVersion <= version) &&
           (!controls->maxVersion || controls->maxVersion >= version);
 }
 
 int SharkSslOsslTls_applyControls(SSL* ssl)
 {
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+   /* Native TLS consults the trust store before a presented parent. */
+   if (ssl->verifyParam.verifyFlags & ~X509_V_FLAG_TRUSTED_FIRST)
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, ERR_R_UNSUPPORTED);
+#endif
    const SharkSslOsslTlsControls* controls = &ssl->controls;
    int use12 = SHARKSSL_TLS_1_2 && allowed(controls, TLS1_2_VERSION);
    int use13 = SHARKSSL_TLS_1_3 && allowed(controls, TLS1_3_VERSION);
@@ -669,9 +926,19 @@ SSL_CTX* SSL_CTX_new_ex(OSSL_LIB_CTX* libctx, const char* properties,
       ERR_raise(ERR_LIB_SSL, ERR_R_MALLOC_FAILURE);
       return NULL;
    }
+#if SHARKSSL_OSSL_ENABLE_POSIX_THREADS
+   if (pthread_mutex_init(&ctx->lock, NULL) != 0)
+   {
+      SHARKSSL_OSSL_FREE(ctx->native);
+      SHARKSSL_OSSL_FREE(ctx);
+      ERR_raise(ERR_LIB_SSL, ERR_R_MALLOC_FAILURE);
+      return NULL;
+   }
+#endif
    ctx->flexible = method == TLS_method();
    ctx->role = ctx->flexible ? (TLS_server_method() ? SharkSsl_Server : SharkSsl_Client) : method->role;
    ctx->references = 1;
+   ctx->sessionTimeout = 7200; /* Default TLS session timeout in seconds. */
    controlsInit(&ctx->controls);
    /* No session cache in this checkpoint. Buffer policy remains private. */
    SharkSsl_constructor(ctx->native, ctx->role, 0, 4096, 4096);
@@ -682,6 +949,91 @@ SSL_CTX* SSL_CTX_new(const SSL_METHOD* method)
 {
    return SSL_CTX_new_ex(NULL, NULL, method);
 }
+
+long SSL_CTX_set_session_cache_mode(SSL_CTX* ctx, long mode)
+{
+   /* The adapter constructs both native roles with zero cache slots. */
+   if (!ctx || (mode != SSL_SESS_CACHE_OFF))
+   {
+      ERR_raise(ERR_LIB_SSL, ERR_R_UNSUPPORTED);
+   }
+   return SSL_SESS_CACHE_OFF;
+}
+
+long SSL_CTX_set_timeout(SSL_CTX* ctx, long seconds)
+{
+   long previous;
+   if (!ctx)
+   {
+      return 0;
+   }
+   previous = ctx->sessionTimeout;
+   ctx->sessionTimeout = seconds;
+   return previous;
+}
+
+uint64_t SSL_CTX_set_options(SSL_CTX* ctx, uint64_t options)
+{
+   if (!ctx)
+   {
+      return 0;
+   }
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   uint64_t supported = SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1 |
+                        SSL_OP_NO_TLSv1_2 | SSL_OP_NO_TLSv1_3 | SSL_OP_NO_COMPRESSION |
+                        SSL_OP_CIPHER_SERVER_PREFERENCE;
+#if !SHARKSSL_ENABLE_SESSION_CACHE
+   supported |= SSL_OP_NO_TICKET;
+#endif
+#if !SHARKSSL_ENABLE_SECURE_RENEGOTIATION
+   supported |= SSL_OP_NO_RENEGOTIATION;
+#endif
+   if (options & ~supported)
+      ERR_raise(ERR_LIB_SSL, ERR_R_UNSUPPORTED);
+   ctx->controls.options |= options & supported;
+   ctx->preferServerCiphers = !!(ctx->controls.options & SSL_OP_CIPHER_SERVER_PREFERENCE);
+   return ctx->controls.options;
+#else
+   if (options & ~(uint64_t)SSL_OP_CIPHER_SERVER_PREFERENCE)
+   {
+      ERR_raise(ERR_LIB_SSL, ERR_R_UNSUPPORTED);
+   }
+   else if (options & SSL_OP_CIPHER_SERVER_PREFERENCE)
+   {
+      /* The native server already ranks a common suite by its index in the
+         server's configured list, or in the compiled list when unset. */
+      ctx->preferServerCiphers = 1;
+   }
+   return ctx->preferServerCiphers ? SSL_OP_CIPHER_SERVER_PREFERENCE : 0;
+#endif
+}
+
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+uint64_t SSL_CTX_get_options(const SSL_CTX* ctx)
+{
+   return ctx ? ctx->controls.options : 0;
+}
+
+uint64_t SSL_CTX_clear_options(SSL_CTX* ctx, uint64_t options)
+{
+   if (!ctx)
+      return 0;
+   ctx->controls.options &= ~options;
+   ctx->preferServerCiphers = !!(ctx->controls.options & SSL_OP_CIPHER_SERVER_PREFERENCE);
+   return ctx->controls.options;
+}
+
+int SSL_CTX_get_security_level(const SSL_CTX* ctx)
+{
+   return ctx ? ctx->controls.securityLevel : 0;
+}
+
+const char* SSL_get_servername(const SSL* ssl, int type)
+{
+   return ssl && ssl->role == SharkSsl_Client && type == TLSEXT_NAMETYPE_host_name ?
+      ssl->servername : NULL;
+}
+#endif
 
 int SSL_CTX_up_ref(SSL_CTX* ctx)
 {
@@ -697,6 +1049,9 @@ void SSL_CTX_free(SSL_CTX* ctx)
 {
    if (ctx && SHARKSSL_OSSL_ATOMIC_ADD(&ctx->references, -1) == 0)
    {
+#if SHARKSSL_OSSL_ENABLE_EAP
+      SharkSslEap_releaseCtx(ctx);
+#endif
       if (ctx->alternate)
       {
          SharkSsl_destructor(ctx->alternate);
@@ -707,6 +1062,9 @@ void SSL_CTX_free(SSL_CTX* ctx)
       SharkSslOsslTls_credentialsFree(ctx);
       SHARKSSL_OSSL_FREE(ctx->verifyParam.hostname);
       SHARKSSL_OSSL_FREE(ctx->alpnList);
+#if SHARKSSL_OSSL_ENABLE_POSIX_THREADS
+      pthread_mutex_destroy(&ctx->lock);
+#endif
       sharkssl_clear(ctx, (U32)sizeof(*ctx));
       SHARKSSL_OSSL_FREE(ctx);
    }
@@ -749,11 +1107,21 @@ long SSL_clear_mode(SSL* ssl, long mode)
    return ssl->mode;
 }
 
-SSL* SSL_new(SSL_CTX* ctx)
+static SSL* newConnection(SSL_CTX* ctx)
 {
    SSL* ssl;
-   /* The native connection count is U16. Creation and final release of
-      connections sharing a context require application serialization. */
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   if (!OPENSSL_init_crypto(0, NULL))
+   {
+      ERR_raise(ERR_LIB_RAND, SHARKSSL_OSSL_R_RNG_FAILURE);
+      return NULL;
+   }
+   if (ctx && (ctx->unsupportedPolicy || ctx->controls.securityLevel < 0 || ctx->controls.securityLevel > 2))
+   {
+      ERR_raise(ERR_LIB_SSL, ERR_R_UNSUPPORTED);
+      return NULL;
+   }
+#endif
    if (!ctx || ctx->invalidSettings || ctx->connections == 0xFFFFU || ctx->native->nCon == 0xFFFFU)
    {
       ERR_raise(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
@@ -778,12 +1146,22 @@ SSL* SSL_new(SSL_CTX* ctx)
       memcpy(ssl->alpnList, ctx->alpnList, ctx->alpnListLen);
       ssl->alpnListLen = ctx->alpnListLen;
    }
+   ssl->verifyParam = ctx->verifyParam;
+   ssl->verifyParam.hostname = NULL;
+   if (ctx->verifyParam.hostname &&
+       !X509_VERIFY_PARAM_set1_host(&ssl->verifyParam, ctx->verifyParam.hostname, 0))
+   {
+      SHARKSSL_OSSL_FREE(ssl->alpnList);
+      SHARKSSL_OSSL_FREE(ssl);
+      return NULL;
+   }
    if (!ctx->flexible)
    {
       ssl->role = ctx->role;
       ssl->native = SharkSsl_createCon(ctx->native);
       if (!ssl->native)
       {
+         SHARKSSL_OSSL_FREE(ssl->verifyParam.hostname);
          SHARKSSL_OSSL_FREE(ssl->alpnList);
          SHARKSSL_OSSL_FREE(ssl);
          ERR_raise(ERR_LIB_SSL, ERR_R_MALLOC_FAILURE);
@@ -793,46 +1171,79 @@ SSL* SSL_new(SSL_CTX* ctx)
    ++ctx->connections;
    SSL_CTX_up_ref(ctx);
    ssl->ctx = ctx;
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   ssl->trace.message = ctx->message;
+   ssl->trace.messageArg = ctx->messageArg;
+#endif
    ssl->mode = ctx->mode;
    ssl->controls = ctx->controls;
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   ssl->requirePostAuth = ctx->requirePostAuth;
+   ssl->sessionTimeout = ctx->sessionTimeout;
+#endif
    ssl->verifyMode = ctx->verifyMode;
 #if SHARKSSL_ENABLE_CERT_VERIFY_HOOK
    ssl->verifyCallback = ctx->verifyCallback;
 #endif
    ssl->references = 1;
-   /* Context changes apply only to future connections. */
-   ssl->verifyParam = ctx->verifyParam;
-   ssl->verifyParam.hostname = NULL;
-   if (ctx->verifyParam.hostname &&
-       !X509_VERIFY_PARAM_set1_host(&ssl->verifyParam, ctx->verifyParam.hostname, 0))
+   return ssl;
+}
+
+SSL* SSL_new(SSL_CTX* ctx)
+{
+   if (!ctx)
    {
-      SSL_free(ssl);
+      ERR_raise(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER);
       return NULL;
    }
+   SharkSslOsslTls_lock(ctx);
+   SSL* ssl = newConnection(ctx);
+   SharkSslOsslTls_unlock(ctx);
    return ssl;
+}
+
+unsigned long OpenSSL_version_num(void)
+{
+   return OPENSSL_VERSION_NUMBER;
+}
+
+const char* OpenSSL_version(int type)
+{
+   if (type == SSLEAY_VERSION)
+   {
+      return OPENSSL_VERSION_TEXT;
+   }
+   return "not available";
 }
 
 const char* SSLeay_version(int type)
 {
-   if (type == SSLEAY_VERSION)
-   {
-      return "SharkSSL OpenSSL compatibility adapter";
-   }
-   return "not available";
+   return OpenSSL_version(type);
 }
 
 #if SHARKSSL_OSSL_ENABLE_TRACE_STUBS
 void SSL_CTX_set_msg_callback(SSL_CTX* ctx, void (*cb)(int, int, int,
                               const void*, size_t, SSL*, void*))
 {
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   if (ctx) ctx->message = cb;
+#else
    (void)ctx;
    (void)cb;
+#endif
 }
 
 void SSL_CTX_set_info_callback(SSL_CTX* ctx, void (*cb)(const SSL*, int, int))
 {
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   if (ctx)
+   {
+      ctx->infoCallback = cb;
+   }
+#else
    (void)ctx;
    (void)cb;
+#endif
 }
 
 const char* SSL_state_string_long(const SSL* ssl)
@@ -909,13 +1320,31 @@ void SSL_free(SSL* ssl)
       BIO_free(ssl->rbio);
       BIO_free(ssl->wbio);
       X509_free(ssl->peerCertificate);
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+      SharkSslOsslTrace_reset(&ssl->trace);
+      sk_X509_pop_free(ssl->presented, X509_free);
+      sk_X509_pop_free(ssl->verified, X509_free);
+#endif
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+      sk_SSL_CIPHER_free(ssl->configuredCiphers);
+#endif
+      SHARKSSL_OSSL_FREE(ssl->peername);
       SHARKSSL_OSSL_FREE(ssl->verifyParam.hostname);
       SHARKSSL_OSSL_FREE(ssl->servername);
+      SharkSslOsslTls_lock(ssl->ctx);
       if (ssl->native)
       {
+#if SHARKSSL_OSSL_ENABLE_EAP
+         SharkSsl_terminateCon(SharkSslEap_owner(ssl), ssl->native);
+#else
          SharkSsl_terminateCon(SharkSslOsslTls_coordinator(ssl->ctx, ssl->role), ssl->native);
+#endif
       }
       --ssl->ctx->connections;
+      SharkSslOsslTls_unlock(ssl->ctx);
+#if SHARKSSL_OSSL_ENABLE_EAP
+      SharkSslEap_release(ssl);
+#endif
       SHARKSSL_OSSL_FREE(ssl->alpnList);
       SSL_CTX_free(ssl->ctx);
       sharkssl_clear(ssl, (U32)sizeof(*ssl));
@@ -934,12 +1363,13 @@ int SharkSslOssl_SSL_new_ex_index(void)
       ERR_raise(ERR_LIB_SSL, ERR_R_UNSUPPORTED);
       return -1;
    }
-   return (int)index;
+   /* The hosted OpenSSL app_data macros reserve index zero. */
+   return (int)index + SHARKSSL_OSSL_ENABLE_POSIX_THREADS;
 }
 
 int SSL_set_ex_data(SSL* ssl, int index, void* data)
 {
-   if (!ssl || index < 0 || index >= SHARKSSL_OSSL_EX_DATA_SLOTS)
+   if (!ssl || index < 0 || index >= SHARKSSL_OSSL_EX_DATA_SLOTS + SHARKSSL_OSSL_ENABLE_POSIX_THREADS)
       return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
    ssl->exData[index] = data;
    return 1;
@@ -947,7 +1377,7 @@ int SSL_set_ex_data(SSL* ssl, int index, void* data)
 
 void* SSL_get_ex_data(const SSL* ssl, int index)
 {
-   return ssl && index >= 0 && index < SHARKSSL_OSSL_EX_DATA_SLOTS ?
+   return ssl && index >= 0 && index < SHARKSSL_OSSL_EX_DATA_SLOTS + SHARKSSL_OSSL_ENABLE_POSIX_THREADS ?
       ssl->exData[index] : NULL;
 }
 #endif

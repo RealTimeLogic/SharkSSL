@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: MSLib.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: MSLib.h 7051 2026-12-01 21:43:08Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -64,7 +64,7 @@ struct MST;
 /** @defgroup MSLibErrCodes Minnow Server Error Codes
     @ingroup MSLib
 
-    \brief Error codes returned by functions in the Minnow Server Lib.
+    \brief Errors reported by [Minnow Server](@ref MSLib), the embedded HTTP and WebSocket server.
 
 @{
 */
@@ -204,8 +204,7 @@ typedef struct {
 } WssProtocolHandshake;
 
 
-/** The WS protocol is frame based, and struct WssReadState keeps state
-    information for the Minnow Server's #MS_read function.
+/** Tracks the WebSocket frame that [Minnow Server](@ref MSLib) is reading with #MS_read.
  */
 typedef struct
 {
@@ -233,8 +232,8 @@ typedef struct
 /* Minnow Server Transmission Interface
  */
 
-/** The Minnow Server Transmission Buffer is used by the Minnow Server
- * Transmission (MST) class when used in non secure mode. The buffer
+/** Send and receive buffers for plain TCP connections in [Minnow Server](@ref MSLib).
+ * The buffer
  * emulates the SharkSSL send/receive buffer mechanism.
  * The send/receive buffers are set with #MS_setSocket.
  */
@@ -246,9 +245,8 @@ typedef struct {
 } MSTBuf;
 
 
-/** The Minnow Server Transmission Class defines a set of functions
- * for reading and writing socket data either in secure mode using
- * SharkSSL or non secure mode.
+/** Socket transport used by [Minnow Server](@ref MSLib) to read and write data over
+ * TLS with SharkSSL or directly over TCP.
  */
 typedef struct MST
 {
@@ -287,7 +285,7 @@ int MST_read(MST* o,U8 **buf,U32 timeout);
 int MST_write(MST* o,U8* buf, int len);
 
 
-/** MS: Minnow Server HTTP(S) and (secure) WebSocket Server
+/** State for [Minnow Server](@ref MSLib), an embedded HTTP and WebSocket server with optional TLS.
  */
 typedef struct
 {
@@ -304,7 +302,7 @@ extern "C" {
 /** @defgroup MsHelperFunc Minnow Server Helper Functions
     @ingroup MSLib
 
-    \brief Minnow Server Helper Functions.
+    \brief Helpers for reading requests and building responses in [Minnow Server](@ref MSLib).
 
 @{
 */

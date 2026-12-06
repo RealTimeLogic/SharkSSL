@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslASN1.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslASN1.h 7105 2026-12-06 07:48:19Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2018 - 2026
  *
@@ -92,11 +92,27 @@ extern "C" {
  * {joint-iso-itu-t(2) ds(5) certificateExtension(29)
  */
 #define SHARKSSL_OID_JIIT_DS_CERTEXT                  0x1D
+#define SHARKSSL_OID_JIIT_DS_CERTEXT_SUBJECTKEYID     0x0E
 #define SHARKSSL_OID_JIIT_DS_CERTEXT_KEYUSAGE         0x0F
 #define SHARKSSL_OID_JIIT_DS_CERTEXT_SUBJALTNAMES     0x11
 #define SHARKSSL_OID_JIIT_DS_CERTEXT_BASICCONSTRAINTS 0x13
 #define SHARKSSL_OID_JIIT_DS_CERTEXT_NAMECONSTRAINTS  0x1E
+#define SHARKSSL_OID_JIIT_DS_CERTEXT_CERTPOLICIES     0x20
+#define SHARKSSL_OID_JIIT_DS_CERTEXT_AUTHORITYKEYID   0x23
 #define SHARKSSL_OID_JIIT_DS_CERTEXT_EXTKEYUSAGE      0x25
+
+/* Final arcs of the X.509 id-kp key purpose OIDs (1.3.6.1.5.5.7.3). */
+#define SHARKSSL_OID_KP_SERVERAUTH                    0x01
+#define SHARKSSL_OID_KP_CLIENTAUTH                    0x02
+#define SHARKSSL_OID_KP_CODESIGNING                   0x03
+#define SHARKSSL_OID_KP_EMAILPROTECTION               0x04
+#define SHARKSSL_OID_KP_TIMESTAMPING                  0x08
+#define SHARKSSL_OID_KP_OCSPSIGNING                   0x09
+
+/* Implicit field tags in the X.509 AuthorityKeyIdentifier extension. */
+#define SHARKSSL_ASN1_AKI_KEY_ID                      SHARKSSL_ASN1_CONTEXT_SPECIFIC
+#define SHARKSSL_ASN1_AKI_CERT_ISSUER                 (SHARKSSL_ASN1_CONTEXT_SPECIFIC | SHARKSSL_ASN1_CONSTRUCTED | 1)
+#define SHARKSSL_ASN1_AKI_CERT_SERIAL                 (SHARKSSL_ASN1_CONTEXT_SPECIFIC | 2)
 
 /** 
  * PKCS #10: Certificate Request tags

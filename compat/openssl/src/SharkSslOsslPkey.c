@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslPkey.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslPkey.c 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -75,8 +75,18 @@ static const struct MldsaAlgorithm
 };
 #endif
 
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+#include "SharkSslOsslSshRsa.h"
+#include <SharkSslASN1.h>
+#include "SharkSslCert.h"
+#endif
+
 struct SharkSslOsslPkey
 {
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+   RSA* rsa;
+   unsigned long rsaRevision;
+#endif
    volatile long references;
    SharkSslKey native;
    U16 nativeSize;
@@ -89,6 +99,183 @@ struct SharkSslOsslPkey
    U8 *publicKey, *privateKey; /* Borrowed from native for this key's lifetime. */
 #endif
 };
+
+#if SHARKSSL_OSSL_ENABLE_X25519
+#if !SHARKSSL_USE_ECC || !SHARKSSL_ECC_USE_CURVE25519 || !SHARKSSL_ENABLE_X25519_API
+#error The X25519 adapter requires the native X25519 API
+#endif
+typedef struct
+{
+   EVP_PKEY base;
+   U8 scalar[SHARKSSL_X25519_KEY_LEN]; /* Native private-key byte order. */
+   U8 publicKey[SHARKSSL_X25519_KEY_LEN];
+} X25519Key;
+
+
+static X25519Key* newX25519Key(void)
+{
+   X25519Key* key = (X25519Key*)SHARKSSL_OSSL_MALLOC(sizeof(*key));
+   if (!key)
+   {
+      ERR_raise(ERR_LIB_EVP, ERR_R_MALLOC_FAILURE);
+      return NULL;
+   }
+   memset(key, 0, sizeof(*key));
+   key->base.references = 1;
+   key->base.type = EVP_PKEY_X25519;
+   key->base.signatureSize = SHARKSSL_X25519_KEY_LEN; /* EVP_PKEY_size */
+   return key;
+}
+
+
+static EVP_PKEY* importX25519(int type, ENGINE* engine, const U8* raw, size_t size, int privateKey)
+{
+   static const U8 basepoint[SHARKSSL_X25519_KEY_LEN] = {9};
+   X25519Key* key;
+   if (type != EVP_PKEY_X25519 || engine || !raw || size != SHARKSSL_X25519_KEY_LEN)
+   {
+      ERR_raise(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+      return NULL;
+   }
+   key = newX25519Key();
+   if (!key)
+   {
+      return NULL;
+   }
+   if (privateKey)
+   {
+      /* RFC 7748 decodeScalar25519, converting directly to native order. */
+      for (size_t i = 0; i < size; i++)
+      {
+         key->scalar[size - 1 - i] = raw[i];
+      }
+      key->scalar[0] = (key->scalar[0] & 0x7f) | 0x40;
+      key->scalar[size - 1] &= 0xf8;
+      if (sharkssl_X25519_sharedSecret(key->scalar, basepoint, key->publicKey))
+      {
+         EVP_PKEY_free(&key->base);
+         ERR_raise(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+         return NULL;
+      }
+      key->base.isPrivate = 1;
+   }
+   else
+   {
+      memcpy(key->publicKey, raw, size);
+   }
+   return &key->base;
+}
+
+
+EVP_PKEY* EVP_PKEY_new_raw_private_key(int type, ENGINE* engine, const U8* raw, size_t size)
+{
+   return importX25519(type, engine, raw, size, 1);
+}
+
+
+EVP_PKEY* EVP_PKEY_new_raw_public_key(int type, ENGINE* engine, const U8* raw, size_t size)
+{
+   return importX25519(type, engine, raw, size, 0);
+}
+
+
+int EVP_PKEY_get_raw_public_key(const EVP_PKEY* key, U8* out, size_t* size)
+{
+   if (!key || key->type != EVP_PKEY_X25519 || !size || (out && *size < SHARKSSL_X25519_KEY_LEN))
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+   if (out)
+   {
+      memcpy(out, ((const X25519Key*)key)->publicKey, SHARKSSL_X25519_KEY_LEN);
+   }
+   *size = SHARKSSL_X25519_KEY_LEN;
+   return 1;
+}
+
+
+int EVP_PKEY_keygen_init(EVP_PKEY_CTX* ctx)
+{
+   if (!ctx || !ctx->x25519 || !ctx->owned || ctx->key)
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, ERR_R_UNSUPPORTED);
+   }
+   ctx->x25519 = X25519_KEYGEN;
+   return 1;
+}
+
+
+int EVP_PKEY_keygen(EVP_PKEY_CTX* ctx, EVP_PKEY** out)
+{
+   X25519Key* key;
+   if (!ctx || ctx->x25519 != X25519_KEYGEN || !out)
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+   key = newX25519Key();
+   if (!key)
+   {
+      return 0;
+   }
+   if (sharkssl_X25519_createKeyPair(key->scalar, key->publicKey))
+   {
+      EVP_PKEY_free(&key->base);
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, SHARKSSL_OSSL_R_RNG_FAILURE);
+   }
+   key->base.isPrivate = 1;
+   EVP_PKEY_free(*out);
+   *out = &key->base;
+   return 1;
+}
+
+
+int EVP_PKEY_derive_set_peer(EVP_PKEY_CTX* ctx, EVP_PKEY* peer)
+{
+   if (!ctx || ctx->x25519 != X25519_DERIVE || !peer || peer->type != EVP_PKEY_X25519)
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+   EVP_PKEY_up_ref(peer);
+   EVP_PKEY_free(ctx->peer);
+   ctx->peer = peer;
+   return 1;
+}
+
+
+int SharkSslOsslX25519_derive(EVP_PKEY_CTX* ctx, U8* out, size_t* size)
+{
+   U8 secret[SHARKSSL_X25519_KEY_LEN];
+   if (ctx->x25519 != X25519_DERIVE || !ctx->key || !ctx->key->isPrivate ||
+       !ctx->peer || !size || (out && *size < sizeof(secret)))
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+   if (out)
+   {
+      int rc = sharkssl_X25519_sharedSecret(((X25519Key*)ctx->key)->scalar,
+                                            ((X25519Key*)ctx->peer)->publicKey, secret);
+      if (!rc)
+      {
+         memcpy(out, secret, sizeof(secret));
+      }
+      sharkssl_clear(secret, sizeof(secret));
+      if (rc)
+      {
+         return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+      }
+   }
+   *size = sizeof(secret);
+   return 1;
+}
+#endif
+
+
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_COMPAT11
+SharkSslCert SharkSslOssl_privateKey(const EVP_PKEY* key)
+{
+   return key && key->isPrivate ? (SharkSslCert)key->native : NULL;
+}
+#endif
 
 int
 EVP_PKEY_up_ref(EVP_PKEY* key)
@@ -105,6 +292,15 @@ EVP_PKEY_free(EVP_PKEY* key)
 {
    if (key && SHARKSSL_OSSL_ATOMIC_ADD(&key->references, -1) == 0)
    {
+      #if SHARKSSL_OSSL_ENABLE_X25519
+      if (key->type == EVP_PKEY_X25519)
+      {
+         sharkssl_clear(((X25519Key*)key)->scalar, SHARKSSL_X25519_KEY_LEN);
+      }
+      #endif
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+      RSA_free(key->rsa);
+#endif
       if (key->native)
       {
          sharkssl_clear(key->native, key->nativeSize);
@@ -113,6 +309,246 @@ EVP_PKEY_free(EVP_PKEY* key)
       SHARKSSL_OSSL_FREE(key);
    }
 }
+
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+#if SHARKSSL_USE_ECC
+static const U8* curveOid(U16 id, int* length)
+{
+   static const struct { U16 id; const U8* oid; int length; } curves[] = {
+   #if SHARKSSL_ECC_USE_SECP256R1
+      {SHARKSSL_EC_CURVE_ID_SECP256R1, sharkssl_oid_prime256v1, sizeof(sharkssl_oid_prime256v1)},
+   #endif
+   #if SHARKSSL_ECC_USE_SECP384R1
+      {SHARKSSL_EC_CURVE_ID_SECP384R1, sharkssl_oid_secp384r1, sizeof(sharkssl_oid_secp384r1)},
+   #endif
+   #if SHARKSSL_ECC_USE_SECP521R1
+      {SHARKSSL_EC_CURVE_ID_SECP521R1, sharkssl_oid_secp521r1, sizeof(sharkssl_oid_secp521r1)},
+   #endif
+   #if SHARKSSL_ECC_USE_BRAINPOOLP256R1
+      {SHARKSSL_EC_CURVE_ID_BRAINPOOLP256R1, sharkssl_oid_brainpoolP256r1, sizeof(sharkssl_oid_brainpoolP256r1)},
+   #endif
+   #if SHARKSSL_ECC_USE_BRAINPOOLP384R1
+      {SHARKSSL_EC_CURVE_ID_BRAINPOOLP384R1, sharkssl_oid_brainpoolP384r1, sizeof(sharkssl_oid_brainpoolP384r1)},
+   #endif
+   #if SHARKSSL_ECC_USE_BRAINPOOLP512R1
+      {SHARKSSL_EC_CURVE_ID_BRAINPOOLP512R1, sharkssl_oid_brainpoolP512r1, sizeof(sharkssl_oid_brainpoolP512r1)},
+   #endif
+      {0, NULL, 0}
+   };
+   for (size_t i = 0; curves[i].oid; ++i)
+   {
+      if (curves[i].id == id)
+      {
+         *length = curves[i].length;
+         return curves[i].oid;
+      }
+   }
+   return NULL;
+}
+#endif
+
+/* PKCS#1 and SEC1 encode the public components only, even for private keys.
+   SubjectPublicKeyInfo adds the algorithm and a zero-unused-bits BIT STRING. */
+static int encodePublicKey(const EVP_PKEY* key, unsigned char** out, int spki)
+{
+   static const U8 zero = 0, point = 4, derNull[] = {5, 0};
+#if SHARKSSL_OSSL_ENABLE_X25519
+   static const U8 x25519Oid[] = {0x2b, 0x65, 0x6e};
+#endif
+   const U8 *oid = NULL, *curve = NULL;
+   int oidLen = 0, curveLen = 0;
+   U8 *first = NULL, *second = NULL;
+   U16 firstLen = 0, secondLen = 0;
+   if (!key)
+   {
+      ERR_raise(ERR_LIB_EVP, ERR_R_PASSED_NULL_PARAMETER);
+      return -1;
+   }
+#if SHARKSSL_OSSL_ENABLE_X25519
+   if (key->type == EVP_PKEY_X25519 && spki)
+   {
+      first = ((X25519Key*)key)->publicKey;
+      firstLen = SHARKSSL_X25519_KEY_LEN;
+      oid = x25519Oid;
+      oidLen = sizeof(x25519Oid);
+   }
+   else
+#endif
+   if (key->native && (key->type == EVP_PKEY_RSA || key->type == EVP_PKEY_EC) &&
+       SharkSslKey_vectSize_keyInfo(key->native, NULL, NULL, &first, &firstLen, &second, &secondLen))
+   {
+      if (key->type == EVP_PKEY_RSA)
+      {
+         oid = sharkssl_oid_rsaEncryption;
+         oidLen = sizeof(sharkssl_oid_rsaEncryption);
+      }
+      else
+      {
+         #if SHARKSSL_USE_ECC
+         oid = sharkssl_oid_ecPublicKey;
+         oidLen = sizeof(sharkssl_oid_ecPublicKey);
+         if (spki)
+         {
+            SharkSslCertKey native;
+            SharkSslCertKey_setFromSharkSslCert(&native, key->native);
+            curve = curveOid(SHARKSSL_MODLEN_GET_EC_OID(native.modLen), &curveLen);
+            if (!curve)
+            {
+               oid = NULL;
+            }
+         }
+         #endif
+      }
+   }
+   if (!oid)
+   {
+      ERR_raise(ERR_LIB_EVP, ERR_R_UNSUPPORTED);
+      return -1;
+   }
+   int capacity = firstLen + secondLen + 64;
+   U8* buffer = OPENSSL_malloc(capacity);
+   if (!buffer)
+   {
+      return -1;
+   }
+   SharkSslASN1Create der;
+   SharkSslASN1Create_constructor(&der, buffer, capacity);
+   int rc;
+   if (key->type == EVP_PKEY_RSA)
+   {
+      rc = SharkSslASN1Create_int(&der, second, secondLen) || SharkSslASN1Create_int(&der, first, firstLen) ||
+           SharkSslASN1Create_length(&der, SharkSslASN1Create_getLen(&der)) || SharkSslASN1Create_sequence(&der);
+   }
+   else if (key->type == EVP_PKEY_EC)
+   {
+      rc = SharkSslASN1Create_raw(&der, second, secondLen) || SharkSslASN1Create_raw(&der, first, firstLen) ||
+           SharkSslASN1Create_raw(&der, &point, 1);
+   }
+   else
+   {
+      rc = SharkSslASN1Create_raw(&der, first, firstLen);
+   }
+   if (!rc && spki)
+   {
+      rc = SharkSslASN1Create_raw(&der, &zero, 1) ||
+           SharkSslASN1Create_length(&der, SharkSslASN1Create_getLen(&der)) || SharkSslASN1Create_bitString(&der);
+      U8* end = der.ptr;
+      rc = rc || (curve && SharkSslASN1Create_oid(&der, curve, curveLen)) ||
+           (key->type == EVP_PKEY_RSA && SharkSslASN1Create_raw(&der, derNull, sizeof(derNull))) ||
+           SharkSslASN1Create_oid(&der, oid, oidLen) ||
+           SharkSslASN1Create_length(&der, (int)(end - der.ptr)) || SharkSslASN1Create_sequence(&der) ||
+           SharkSslASN1Create_length(&der, SharkSslASN1Create_getLen(&der)) || SharkSslASN1Create_sequence(&der);
+   }
+   if (rc)
+   {
+      OPENSSL_free(buffer);
+      ERR_raise(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+      return -1;
+   }
+   int length = (int)SharkSslASN1Create_getLen(&der);
+   if (length > 0 && out)
+   {
+      if (*out)
+      {
+         memcpy(*out, der.ptr, length);
+         *out += length;
+      }
+      else
+      {
+         memmove(buffer, der.ptr, length);
+         *out = buffer;
+         buffer = NULL;
+      }
+   }
+   OPENSSL_free(buffer);
+   return length;
+}
+
+int i2d_PUBKEY(const EVP_PKEY* key, unsigned char** out)
+{
+   return encodePublicKey(key, out, 1);
+}
+
+int i2d_PublicKey(const EVP_PKEY* key, unsigned char** out)
+{
+   return encodePublicKey(key, out, 0);
+}
+
+EVP_PKEY* EVP_PKEY_new(void)
+{
+   EVP_PKEY* key = OPENSSL_zalloc(sizeof(*key));
+   if (key)
+   {
+      key->references = 1;
+   }
+   return key;
+}
+
+
+RSA* EVP_PKEY_get0_RSA(const EVP_PKEY* key)
+{
+   return key && key->type == EVP_PKEY_RSA ? key->rsa : NULL;
+}
+
+
+RSA* EVP_PKEY_get1_RSA(EVP_PKEY* key)
+{
+   RSA* rsa = EVP_PKEY_get0_RSA(key);
+   if (rsa)
+   {
+      SHARKSSL_OSSL_ATOMIC_ADD(&rsa->references, 1);
+   }
+   return rsa;
+}
+
+
+int EVP_PKEY_set1_RSA(EVP_PKEY* key, RSA* rsa)
+{
+   U16 size = 0;
+   if (!key || !rsa || (key->type && key->type != EVP_PKEY_RSA))
+   {
+      return 0;
+   }
+   if (key->native && key->rsa == rsa && key->rsaRevision == rsa->revision)
+   {
+      return 1;
+   }
+   SharkSslKey native = SharkSslOsslRsa_native(rsa, &size);
+   if (!native)
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+   SHARKSSL_OSSL_ATOMIC_ADD(&rsa->references, 1);
+   RSA_free(key->rsa);
+   if (key->native)
+   {
+      sharkssl_clear(key->native, key->nativeSize);
+      baFree(key->native);
+   }
+   key->type = EVP_PKEY_RSA;
+   key->native = native;
+   key->nativeSize = size;
+   key->isPrivate = rsa->field[SSH_RSA_D] != NULL;
+   key->signatureSize = (U16)BN_num_bytes(rsa->field[SSH_RSA_N]);
+   key->rsa = rsa;
+   key->rsaRevision = rsa->revision;
+   return 1;
+}
+
+
+int EVP_PKEY_cmp(const EVP_PKEY* a, const EVP_PKEY* b)
+{
+   RSA* x = EVP_PKEY_get0_RSA(a);
+   RSA* y = EVP_PKEY_get0_RSA(b);
+   if (!x || !y)
+   {
+      return -1;
+   }
+   return !BN_cmp(x->field[SSH_RSA_N], y->field[SSH_RSA_N]) &&
+          !BN_cmp(x->field[SSH_RSA_E], y->field[SSH_RSA_E]);
+}
+#endif
+
 
 int
 EVP_PKEY_get_size(const EVP_PKEY* key)
@@ -138,6 +574,12 @@ EVP_PKEY_get_bits(const EVP_PKEY* key)
    U8 *value, top;
    U16 width;
    int bits;
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (key && key->type == EVP_PKEY_X25519)
+   {
+      return 253;
+   }
+   #endif
 #if SHARKSSL_ENABLE_MLDSA_CERT
    if (key && key->mldsa)
       return key->mldsa->publicSize * 8;
@@ -179,12 +621,24 @@ EVP_PKEY_get0_type_name(const EVP_PKEY* key)
    if (key->mldsa)
       return key->mldsa->name;
 #endif
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (key->type == EVP_PKEY_X25519)
+   {
+      return "X25519";
+   }
+   #endif
    return key->type == EVP_PKEY_RSA ? "RSA" : "EC";
 }
 
 int
 EVP_PKEY_is_a(const EVP_PKEY* key, const char* name)
 {
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (key && key->type == EVP_PKEY_X25519)
+   {
+      return SharkSslOsslHash_name(name, "X25519") || (name && !strcmp(name, "1.3.101.110"));
+   }
+   #endif
    if (!key || !name)
    {
       return 0;
@@ -209,6 +663,12 @@ EVP_PKEY_is_a(const EVP_PKEY* key, const char* name)
 int
 EVP_PKEY_get_default_digest_nid(EVP_PKEY* key, int* nid)
 {
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (key && key->type == EVP_PKEY_X25519)
+   {
+      return 0;
+   }
+   #endif
 #if SHARKSSL_ENABLE_MLDSA_CERT
    if (key && key->mldsa && nid)
    {
@@ -318,8 +778,6 @@ readKey(BIO* bio, EVP_PKEY** out, int privateKey, pem_password_cb* cb, void* arg
    memcpy(pem, data + start, end - start);
    pem[end - start] = 0;
    result = SharkSslOsslPem_readKey(pem, cb, arg, &native);
-   SharkSslOsslHash_clear(pem, end - start);
-   SHARKSSL_OSSL_FREE(pem);
    memset(key, 0, sizeof(*key));
    key->references = 1;
    key->native = (SharkSslKey)native;
@@ -366,6 +824,19 @@ readKey(BIO* bio, EVP_PKEY** out, int privateKey, pem_password_cb* cb, void* arg
       }
 #endif
    }
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+   if (privateKey && key->type == EVP_PKEY_RSA)
+   {
+      RSA* rsa = SharkSslOsslRsa_readPem(pem);
+      if (!rsa || !EVP_PKEY_set1_RSA(key, rsa))
+      {
+         key->type = 0;
+      }
+      RSA_free(rsa);
+   }
+#endif
+   SharkSslOsslHash_clear(pem, end - start);
+   SHARKSSL_OSSL_FREE(pem);
    if (!key->type)
    {
       EVP_PKEY_free(key);
@@ -397,6 +868,16 @@ readKey(BIO* bio, EVP_PKEY** out, int privateKey, pem_password_cb* cb, void* arg
 EVP_PKEY*
 PEM_read_bio_PrivateKey(BIO* bio, EVP_PKEY** out, pem_password_cb* cb, void* arg)
 {
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   if (bio && BIO_method_type(bio) == BIO_TYPE_FILE)
+   {
+      extern BIO* SharkSslOsslPem11_frame(BIO*);
+      BIO* frame = SharkSslOsslPem11_frame(bio);
+      EVP_PKEY* key = frame ? readKey(frame, out, 1, cb, arg) : NULL;
+      BIO_free(frame);
+      return key;
+   }
+#endif
    return readKey(bio, out, 1, cb, arg);
 }
 
@@ -512,6 +993,12 @@ EVP_PKEY_CTX_new(EVP_PKEY* key, ENGINE* engine)
    EVP_PKEY_up_ref(key);
    ctx->key = key;
    ctx->owned = 1;
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (key->type == EVP_PKEY_X25519)
+   {
+      ctx->x25519 = X25519_SELECTED;
+   }
+   #endif
    ctx->signing = -1;
    return ctx;
 }
@@ -548,6 +1035,12 @@ canSign(const EVP_PKEY* key)
 static int
 initPrehashed(EVP_PKEY_CTX* ctx, int signing)
 {
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (ctx && ctx->x25519)
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, ERR_R_UNSUPPORTED);
+   }
+   #endif
 #if SHARKSSL_ENABLE_MLDSA_CERT
    if (ctx && ctx->key && ctx->key->mldsa)
       return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, ERR_R_UNSUPPORTED);
@@ -632,6 +1125,13 @@ digestKeyInit(EVP_MD_CTX* ctx, EVP_PKEY_CTX** out, const EVP_MD* md,
       return 1;
    }
 #endif
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (key && key->type == EVP_PKEY_X25519)
+   {
+      EVP_MD_CTX_reset(ctx);
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, ERR_R_UNSUPPORTED);
+   }
+   #endif
    if (!md)
    {
       md = ctx->operation.key && key == ctx->operation.key ? ctx->md : EVP_sha256();
@@ -827,6 +1327,12 @@ EVP_PKEY_sign(EVP_PKEY_CTX* ctx, unsigned char* sig, size_t* size,
       return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
    }
    key = ctx->key;
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+   if (key->rsa && key->rsaRevision!=key->rsa->revision)
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP,SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+#endif
    actual = key->signatureSize;
    if (!sig)
    {
@@ -982,6 +1488,12 @@ EVP_PKEY_verify(EVP_PKEY_CTX* ctx, const unsigned char* sig, size_t size,
       return -1;
    }
    key = ctx->key;
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+   if (key->rsa && key->rsaRevision!=key->rsa->revision)
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP,SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+#endif
    if (!size || size > key->signatureSize || (key->type == EVP_PKEY_RSA && size != key->signatureSize))
    {
       return 0;

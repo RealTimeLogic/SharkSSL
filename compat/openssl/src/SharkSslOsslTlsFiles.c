@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslTlsFiles.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslTlsFiles.c 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -56,13 +56,63 @@ void ERR_print_errors_fp(FILE* file)
    }
 }
 
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+#include <openssl/pem.h>
+#include <SharkSslOsslPem.h>
+static int loadAuthorityFile(SSL_CTX* ctx, char* text, size_t size)
+{
+   if (!strstr(text, "PRIVATE KEY-----"))
+      return SharkSslOsslTls_loadPem(ctx, text, SharkSslOsslPem_Authorities);
+   BIO* input = BIO_new_mem_buf(text, (int)size);
+   BIO* certs = BIO_new(BIO_s_mem());
+   int ok = 0;
+   while (input && certs && !BIO_eof(input))
+   {
+      char *label, *header;
+      unsigned char* der;
+      long length;
+      if (!PEM_read_bio(input, &label, &header, &der, &length))
+      {
+         if (BIO_eof(input) && ERR_GET_REASON(ERR_peek_last_error()) == PEM_R_NO_START_LINE)
+         {
+            ERR_clear_error();
+            break;
+         }
+         goto done;
+      }
+      int allowed = !strcmp(label, "CERTIFICATE") ?
+         PEM_write_bio(certs, label, "", der, length) :
+         (!strcmp(label, "PRIVATE KEY") || !strcmp(label, "RSA PRIVATE KEY") ||
+          !strcmp(label, "EC PRIVATE KEY") || !strcmp(label, "ENCRYPTED PRIVATE KEY"));
+      OPENSSL_clear_free(der, (size_t)length);
+      OPENSSL_free(header);
+      OPENSSL_free(label);
+      if (!allowed)
+      {
+         ERR_raise(ERR_LIB_PEM, ERR_R_UNSUPPORTED);
+         goto done;
+      }
+   }
+   if (certs)
+   {
+      char* pem;
+      long len = BIO_get_mem_data(certs, &pem);
+      if (len > 0) ok = SharkSslOssl_SSL_CTX_load_verify_pem(ctx, pem, (size_t)len);
+   }
+done:
+   BIO_free(input);
+   BIO_free(certs);
+   return ok;
+}
+#endif
+
 static int load(SSL_CTX* ctx, const char* path, SharkSslOsslPemType type)
 {
    FILE* file;
    char* data;
    long length;
    int result = 0;
-   if (!ctx || !path || ctx->connections)
+   if (!ctx || !path)
    {
       ERR_raise(ERR_LIB_PEM, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
       return 0;
@@ -74,7 +124,8 @@ static int load(SSL_CTX* ctx, const char* path, SharkSslOsslPemType type)
       return 0;
    }
    if (fseek(file, 0, SEEK_END) || (length = ftell(file)) <= 0 ||
-       length > SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT || fseek(file, 0, SEEK_SET))
+       length > (type == SharkSslOsslPem_Authorities ? SHARKSSL_OSSL_TLS_CA_INPUT_LIMIT :
+                 SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT) || fseek(file, 0, SEEK_SET))
    {
       fclose(file);
       ERR_raise(ERR_LIB_PEM, SHARKSSL_OSSL_R_IO_FAILURE);
@@ -91,7 +142,12 @@ static int load(SSL_CTX* ctx, const char* path, SharkSslOsslPemType type)
        fgetc(file) == EOF && !ferror(file) && !memchr(data, 0, (size_t)length))
    {
       data[length] = 0;
-      result = SharkSslOsslTls_loadPem(ctx, data, type);
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+      if (type == SharkSslOsslPem_Authorities)
+         result = loadAuthorityFile(ctx, data, (size_t)length);
+      else
+#endif
+         result = SharkSslOsslTls_loadPem(ctx, data, type);
    }
    else
    {
@@ -150,7 +206,7 @@ int SSL_CTX_set_default_verify_paths(SSL_CTX* ctx)
 #ifdef SHARKSSL_OSSL_TRUST_GETENV
    const char* directory;
 #endif
-   if (!ctx || ctx->connections)
+   if (!ctx)
    {
       return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
    }

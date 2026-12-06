@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslSocket.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslSocket.c 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -44,6 +44,7 @@
 #else
 #include <sys/socket.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <errno.h>
 #endif
 #include "../src/SharkSslOsslTls.h"
@@ -127,6 +128,19 @@ socketCtrl(BIO* bio, int command, long value, void* ptr)
    SharkSslOsslSocket* socket = (SharkSslOsslSocket*)BIO_get_data(bio);
    switch (command)
    {
+      case BIO_C_SET_NBIO:
+      {
+         if (!BIO_get_init(bio))
+            return 0;
+#ifdef _WIN32
+         u_long on = value != 0;
+         return ioctlsocket(socket->fd, FIONBIO, &on) == 0;
+#else
+         int flags = fcntl(socket->fd, F_GETFL);
+         return flags >= 0 && fcntl(socket->fd, F_SETFL,
+                                     value ? flags | O_NONBLOCK : flags & ~O_NONBLOCK) == 0;
+#endif
+      }
       case BIO_C_GET_FD:
          if (!BIO_get_init(bio))
          {
@@ -222,7 +236,11 @@ SharkSslOsslTls_readInput(SSL* ssl, U8* data, size_t size, size_t* received)
    }
    socket = (SharkSslOsslSocket*)BIO_get_data(bio);
    part = recordBytesLeft(socket);
-   if (ssl->ready && size > part)
+   if (ssl->ready && size > part
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+       && !ssl->readAhead
+#endif
+      )
    {
       size = part;
    }

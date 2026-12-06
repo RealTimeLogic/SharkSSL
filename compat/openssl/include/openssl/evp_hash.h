@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: evp_hash.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: evp_hash.h 7108 2026-12-06 13:55:16Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -44,13 +44,18 @@
 #if SHARKSSL_OSSL_HAS_EVP_HASH
 #include <openssl/params.h>
 #include <openssl/obj_mac.h>
+#if !SHARKSSL_OSSL_API_1_1
+#define EVP_MD_fetch SharkSslOssl_EVP_MD_fetch
+#define EVP_MD_free SharkSslOssl_EVP_MD_free
+#define EVP_MD_get0_name SharkSslOssl_EVP_MD_get0_name
+#endif
 #define EVP_MD_get_type SharkSslOssl_EVP_MD_get_type
 #define EVP_get_digestbynid SharkSslOssl_EVP_get_digestbynid
 #define EVP_MD_type EVP_MD_get_type
 #define EVP_MD_nid EVP_MD_get_type
 #define EVP_MD_size EVP_MD_get_size
 #define EVP_MD_block_size EVP_MD_get_block_size
-#define EVP_MD_name EVP_MD_get0_name
+#define EVP_MD_name SharkSslOssl_EVP_MD_get0_name
 #define EVP_MD_CTX_md EVP_MD_CTX_get0_md
 #define EVP_MD_CTX_get_size(c) EVP_MD_get_size(EVP_MD_CTX_get0_md(c))
 #define EVP_MD_CTX_get_block_size(c) EVP_MD_get_block_size(EVP_MD_CTX_get0_md(c))
@@ -73,6 +78,16 @@
 #if SHARKSSL_OSSL_HAS_PKEY
 #define EVP_PKEY_RSA 6
 #define EVP_PKEY_EC 408
+#if SHARKSSL_OSSL_ENABLE_X25519
+#define EVP_PKEY_X25519 NID_X25519
+#define EVP_PKEY_X448 NID_X448
+#define EVP_PKEY_new_raw_private_key SharkSslOssl_EVP_PKEY_new_raw_private_key
+#define EVP_PKEY_new_raw_public_key SharkSslOssl_EVP_PKEY_new_raw_public_key
+#define EVP_PKEY_get_raw_public_key SharkSslOssl_EVP_PKEY_get_raw_public_key
+#define EVP_PKEY_keygen_init SharkSslOssl_EVP_PKEY_keygen_init
+#define EVP_PKEY_keygen SharkSslOssl_EVP_PKEY_keygen
+#define EVP_PKEY_derive_set_peer SharkSslOssl_EVP_PKEY_derive_set_peer
+#endif
 #define EVP_PKEY_up_ref SharkSslOssl_EVP_PKEY_up_ref
 #define EVP_PKEY_free SharkSslOssl_EVP_PKEY_free
 #define EVP_PKEY_get_size SharkSslOssl_EVP_PKEY_get_size
@@ -117,15 +132,15 @@
 #define EVP_VerifyFinal_ex SharkSslOssl_EVP_VerifyFinal_ex
 #endif
 #define EVP_sha1 SharkSslOssl_EVP_sha1
+#if SHARKSSL_OSSL_ENABLE_MD5
+#define EVP_md5 SharkSslOssl_EVP_md5
+#endif
 #define EVP_sha256 SharkSslOssl_EVP_sha256
 #define EVP_sha384 SharkSslOssl_EVP_sha384
 #define EVP_sha512 SharkSslOssl_EVP_sha512
-#define EVP_MD_fetch SharkSslOssl_EVP_MD_fetch
 #define EVP_MD_up_ref SharkSslOssl_EVP_MD_up_ref
-#define EVP_MD_free SharkSslOssl_EVP_MD_free
 #define EVP_MD_get_size SharkSslOssl_EVP_MD_get_size
 #define EVP_MD_get_block_size SharkSslOssl_EVP_MD_get_block_size
-#define EVP_MD_get0_name SharkSslOssl_EVP_MD_get0_name
 #define EVP_MD_CTX_new SharkSslOssl_EVP_MD_CTX_new
 #define EVP_MD_CTX_free SharkSslOssl_EVP_MD_CTX_free
 #define EVP_MD_CTX_reset SharkSslOssl_EVP_MD_CTX_reset
@@ -157,6 +172,9 @@
 extern "C" {
 #endif
 const EVP_MD* EVP_sha1(void);
+#if SHARKSSL_OSSL_ENABLE_MD5
+const EVP_MD* EVP_md5(void);
+#endif
 const EVP_MD* EVP_sha256(void);
 int EVP_MD_get_type(const EVP_MD* md);
 const EVP_MD* EVP_get_digestbynid(int nid);
@@ -170,6 +188,14 @@ int PKCS5_PBKDF2_HMAC(const char* password, int passwordLen,
 #if SHARKSSL_OSSL_HAS_PKEY
 int EVP_PKEY_up_ref(EVP_PKEY*);
 void EVP_PKEY_free(EVP_PKEY*);
+#if SHARKSSL_OSSL_ENABLE_X25519
+EVP_PKEY* EVP_PKEY_new_raw_private_key(int type, ENGINE* engine, const unsigned char* raw, size_t size);
+EVP_PKEY* EVP_PKEY_new_raw_public_key(int type, ENGINE* engine, const unsigned char* raw, size_t size);
+int EVP_PKEY_get_raw_public_key(const EVP_PKEY* key, unsigned char* output, size_t* size);
+int EVP_PKEY_keygen_init(EVP_PKEY_CTX* ctx);
+int EVP_PKEY_keygen(EVP_PKEY_CTX* ctx, EVP_PKEY** out);
+int EVP_PKEY_derive_set_peer(EVP_PKEY_CTX* ctx, EVP_PKEY* peer);
+#endif
 int EVP_PKEY_get_size(const EVP_PKEY*);
 int EVP_PKEY_get_base_id(const EVP_PKEY*);
 int EVP_PKEY_get_id(const EVP_PKEY*);
@@ -202,12 +228,12 @@ int EVP_VerifyFinal_ex(EVP_MD_CTX*, const unsigned char*, unsigned int, EVP_PKEY
 #endif
 const EVP_MD* EVP_sha384(void);
 const EVP_MD* EVP_sha512(void);
-EVP_MD* EVP_MD_fetch(OSSL_LIB_CTX*, const char*, const char*);
+EVP_MD* SharkSslOssl_EVP_MD_fetch(OSSL_LIB_CTX*, const char*, const char*);
 int EVP_MD_up_ref(EVP_MD*);
-void EVP_MD_free(EVP_MD*);
+void SharkSslOssl_EVP_MD_free(EVP_MD*);
 int EVP_MD_get_size(const EVP_MD*);
 int EVP_MD_get_block_size(const EVP_MD*);
-const char* EVP_MD_get0_name(const EVP_MD*);
+const char* SharkSslOssl_EVP_MD_get0_name(const EVP_MD*);
 EVP_MD_CTX* EVP_MD_CTX_new(void);
 void EVP_MD_CTX_free(EVP_MD_CTX*);
 int EVP_MD_CTX_reset(EVP_MD_CTX*);

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: ZipFileSystem.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: ZipFileSystem.h 7051 2026-12-01 21:43:08Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -44,7 +44,7 @@
 /** @defgroup ZipFileSystem Minnow Server ZIP File System Plugin
     @ingroup MSLib
 
-    \brief Optional Minnow Server adapter for an external ZIP reader.
+    \brief Serve web files from a ZIP archive in [Minnow Server](@ref MSLib), the embedded HTTP and WebSocket server.
 
     The optional ZipFileSystem plugin for the Minnow Server lets you
     store the web presentation logic compressed in the
@@ -55,7 +55,7 @@
 
     This checkout supplies ZipFileSystem.c and ZipFileSystem.h. Building
     the adapter also requires the separately supplied ZipFileIterator.h
-    and its implementation, including ZipReader, ZipContainer,
+    and its implementation, including [ZipReader](https://realtimelogic.com/ba/doc/en/C/reference/html/structZipReader.html), the interface for reading stored ZIP bytes, plus ZipContainer,
     CentralDirIterator, and ZipFileInfo. Those external APIs and their
     build instructions belong to the ZIP reader package's documentation.
 @{

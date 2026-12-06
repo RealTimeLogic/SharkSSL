@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslCert.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslCert.h 7094 2026-12-04 14:21:20Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -462,6 +462,8 @@ int  sharkssl_tsipSignP256(const void*, const U8*, U8*);
 U8   sharkssl_tsipValidateP256Key(const void*, const U8*);
 #endif
 int  SharkSslSignParam_verify(const SharkSslSignParam*);
+/* Set preserveSignature when the original signature bytes must remain intact. */
+int  SharkSslSignParam_verifyCertSignature(SharkSslSignParam*, const SharkSslSignature*, U8 preserveSignature);
 #if (SHARKSSL_ENABLE_RSA && SHARKSSL_ENABLE_RSASSA_PSS && (!SHARKSSL_PSA_CONSUMER))
 /* Private software PSS operations. Nonnegative salt lengths are exact byte
  * counts. AUTO signs with the maximum and discovers the length on verify.

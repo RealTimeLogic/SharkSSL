@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslEvpHash.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslEvpHash.c 7105 2026-12-06 07:48:19Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -62,6 +62,17 @@ struct SharkSslOsslMacCtx
    int id;
    int keyPending;
 };
+
+#if SHARKSSL_OSSL_ENABLE_MD5
+/* addr2refid requests this descriptor directly. Keep MD5 out of the
+ * algorithm-name registry used to configure NTP packet authentication. */
+const EVP_MD*
+EVP_md5(void)
+{
+   static const EVP_MD descriptor = {0, "MD5", SHARKSSL_HASHID_MD5};
+   return &descriptor;
+}
+#endif
 
 const EVP_MD*
 EVP_sha1(void)
@@ -170,6 +181,9 @@ EVP_MD_get_type(const EVP_MD* md)
    {
       switch (md->id)
       {
+#if SHARKSSL_OSSL_ENABLE_MD5
+         case SHARKSSL_HASHID_MD5: return NID_md5;
+#endif
          case SHARKSSL_HASHID_SHA1: return NID_sha1;
          case SHARKSSL_HASHID_SHA256: return NID_sha256;
          case SHARKSSL_HASHID_SHA384: return NID_sha384;

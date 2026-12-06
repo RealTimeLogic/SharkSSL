@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: rand.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: rand.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -56,4 +56,16 @@ int RAND_bytes_ex(OSSL_LIB_CTX*, unsigned char*, size_t, unsigned int);
 }
 #endif
 #endif /* SHARKSSL_OSSL_HAS_EVP_HASH || SHARKSSL_OSSL_PSA_CLIENT */
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define RAND_status SharkSslOssl_RAND_status
+#define RAND_add SharkSslOssl_RAND_add
+int RAND_status(void);
+void RAND_add(const void* buf, int count, double entropy);
+#ifdef __cplusplus
+}
+#endif
+#endif
 #endif

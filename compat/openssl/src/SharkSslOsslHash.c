@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslHash.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslHash.c 7105 2026-12-06 07:48:19Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -159,6 +159,10 @@ SharkSslOsslHash_size(int id)
 {
    switch (id)
    {
+#if SHARKSSL_OSSL_ENABLE_MD5
+      case SHARKSSL_HASHID_MD5:
+         return SHARKSSL_MD5_HASH_LEN;
+#endif
 #if SHARKSSL_OSSL_ENABLE_SHA1
       case SHARKSSL_HASHID_SHA1:
          return 20;
@@ -194,6 +198,12 @@ SharkSslOsslHash_init(SharkSslOsslHash* hash, int id)
    SharkSslOsslHash_clear(hash, sizeof(*hash));
    switch (id)
    {
+#if SHARKSSL_OSSL_ENABLE_MD5
+      case SHARKSSL_HASHID_MD5:
+         SharkSslMd5Ctx_constructor(&hash->native.md5);
+         rc = 0;
+         break;
+#endif
 #if SHARKSSL_OSSL_ENABLE_SHA1
       case SHARKSSL_HASHID_SHA1:
          rc = SharkSslSha1Ctx_constructor(&hash->native.sha1);
@@ -242,6 +252,12 @@ SharkSslOsslHash_update(SharkSslOsslHash* hash, const void* data, size_t size)
       int rc = -1;
       switch (hash->id)
       {
+#if SHARKSSL_OSSL_ENABLE_MD5
+         case SHARKSSL_HASHID_MD5:
+            SharkSslMd5Ctx_append(&hash->native.md5, p, count);
+            rc = 0;
+            break;
+#endif
 #if SHARKSSL_OSSL_ENABLE_SHA1
          case SHARKSSL_HASHID_SHA1:
             rc = SharkSslSha1Ctx_append(&hash->native.sha1, p, count);
@@ -286,6 +302,12 @@ SharkSslOsslHash_final(SharkSslOsslHash* hash, U8* output)
    {
       switch (hash->id)
       {
+#if SHARKSSL_OSSL_ENABLE_MD5
+         case SHARKSSL_HASHID_MD5:
+            SharkSslMd5Ctx_finish(&hash->native.md5, digest);
+            rc = 0;
+            break;
+#endif
 #if SHARKSSL_OSSL_ENABLE_SHA1
          case SHARKSSL_HASHID_SHA1:
             rc = SharkSslSha1Ctx_finish(&hash->native.sha1, digest);
@@ -327,6 +349,12 @@ SharkSslOsslHmac_init(SharkSslOsslHmac* hmac, int id, const U8* key, size_t size
    int ok = 0;
    size_t block = SharkSslOsslHash_block(id);
    SharkSslOsslHash_clear(hmac, sizeof(*hmac));
+#if SHARKSSL_OSSL_ENABLE_MD5
+   if (SHARKSSL_HASHID_MD5 == id)
+   {
+      return 0;
+   }
+#endif
    if (!block || (!key && size))
    {
       return 0;

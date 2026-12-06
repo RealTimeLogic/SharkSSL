@@ -1,3 +1,38 @@
+/*
+ *     ____             _________                __                _
+ *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
+ *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
+ *  / _, _/  __/ /_/ / / / / / / / / / / /  __/ /___/ /_/ / /_/ / / /__
+ * /_/ |_|\___/\__,_/_/ /_/ /_/_/ /_/ /_/\___/_____/\____/\__, /_/\___/
+ *                                                       /____/
+ *
+ *                 SharkSSL Embedded SSL/TLS Stack
+ ****************************************************************************
+ *   PROGRAM MODULE
+ *
+ *   $Id: MosquittoTls.h 7089 2026-12-04 02:51:11Z gianluca $
+ *
+ *   COPYRIGHT:  Real Time Logic LLC, 2026
+ *
+ *   This software is copyrighted by and is the sole property of Real
+ *   Time Logic LLC.  All rights, title, ownership, or other interests in
+ *   the software remain the property of Real Time Logic LLC. This
+ *   software may only be used in accordance with the terms and
+ *   conditions stipulated in the corresponding license agreement under
+ *   which the software has been supplied. Any unauthorized use,
+ *   duplication, transmission, distribution, or disclosure of this
+ *   software is expressly forbidden.
+ *
+ *   This Copyright notice may not be removed or modified without prior
+ *   written consent of Real Time Logic LLC.
+ *
+ *   Real Time Logic LLC. reserves the right to modify this software
+ *   without notice.
+ *
+ *               https://realtimelogic.com
+ ****************************************************************************
+ */
+
 /* Source interfaces used by the Mosquitto 2.0.21 certificate TLS build. */
 #ifndef MOSQUITTO_SHARKSSL_TLS_H
 #define MOSQUITTO_SHARKSSL_TLS_H
@@ -18,6 +53,7 @@
 #define SSL_get_ex_new_index(l,p,n,d,f) (((n) || (d) || (f)) ? -1 : SharkSslOssl_SSL_new_ex_index())
 
 /* Each returned entry points into an immutable, retained certificate. */
+#if !SHARKSSL_ENABLE_CERT_X509_METADATA
 typedef X509 mosq_stack_GENERAL_NAME;
 #define STACK_OF(t) mosq_stack_##t
 #define GEN_DNS SHARKSSL_OSSL_PEER_DNS
@@ -45,6 +81,7 @@ static inline const GENERAL_NAME* mosq_tls_name(const X509* cert, int index, GEN
 #define sk_GENERAL_NAME_num SharkSslOssl_X509_peer_name_count
 #define sk_GENERAL_NAME_value(c,i) mosq_tls_name((c),(i),&(GENERAL_NAME){0})
 #define sk_GENERAL_NAME_pop_free(c,f) X509_free(c)
+#endif
 static inline int mosq_tls_name_text(X509_NAME* name, int nid, char* out, int size)
 {
    int index = X509_NAME_get_index_by_NID(name, nid, -1);
@@ -74,6 +111,7 @@ static inline long mosq_tls_options(SSL_CTX* ctx, long options)
    if (options & SSL_OP_NO_TLSv1_3) SSL_CTX_set_max_proto_version(ctx, TLS1_2_VERSION);
    return options;
 }
+#undef SSL_CTX_set_options
 #define SSL_CTX_set_options mosq_tls_options
 #define SSL_CTX_set_dh_auto(c,v) ((void)(c), (void)(v))
 #define SSL_CTX_set_session_id_context(c,s,n) ((void)(c),(void)(s),(void)(n))

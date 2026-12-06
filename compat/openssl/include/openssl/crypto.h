@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: crypto.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: crypto.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -40,6 +40,9 @@
 #ifndef SHARKSSL_OSSL_CRYPTO_H
 #define SHARKSSL_OSSL_CRYPTO_H
 #include <SharkSslOsslConfig.h>
+#if SHARKSSL_OSSL_ENABLE_LEGACY_CRYPTO
+#include <stdlib.h>
+#endif
 #if SHARKSSL_OSSL_HAS_BIO
 #include <stddef.h>
 #define OPENSSL_malloc SharkSslOssl_OPENSSL_malloc
@@ -90,10 +93,23 @@ typedef struct { int unused; } CRYPTO_THREADID;
 #define SSLEAY_PLATFORM 3
 #define SSLEAY_DIR 4
 #define SSLeay_version SharkSslOssl_SSLeay_version
+#define OPENSSL_VERSION SSLEAY_VERSION
+#define OpenSSL_version SharkSslOssl_OpenSSL_version
+#define OpenSSL_version_num SharkSslOssl_OpenSSL_version_num
 #ifdef __cplusplus
 extern "C" {
 #endif
 const char* SSLeay_version(int type);
+const char* OpenSSL_version(int type);
+unsigned long OpenSSL_version_num(void);
+
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#define OPENSSL_INIT_LOAD_CRYPTO_STRINGS 0x02
+#define OPENSSL_INIT_LOAD_CONFIG 0x40
+#define OPENSSL_init_crypto SharkSslOssl_OPENSSL_init_crypto
+int OPENSSL_init_crypto(unsigned long flags, const void *settings);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

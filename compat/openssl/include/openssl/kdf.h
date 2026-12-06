@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: kdf.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: kdf.h 7105 2026-12-06 07:48:19Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -82,6 +82,13 @@ void EVP_KDF_CTX_reset(EVP_KDF_CTX*);
 size_t EVP_KDF_CTX_get_kdf_size(EVP_KDF_CTX*);
 int EVP_KDF_CTX_set_params(EVP_KDF_CTX*, const OSSL_PARAM[]);
 int EVP_KDF_derive(EVP_KDF_CTX*, unsigned char*, size_t, const OSSL_PARAM[]);
+
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#define EVP_PKEY_CTX_set_tls1_prf_md(c,m) SHARKSSL_OSSL_UNAVAILABLE(int)
+#define EVP_PKEY_CTX_set1_tls1_prf_secret(c,s,n) SHARKSSL_OSSL_UNAVAILABLE(int)
+#define EVP_PKEY_CTX_add1_tls1_prf_seed(c,s,n) SHARKSSL_OSSL_UNAVAILABLE(int)
+#endif
+
 #ifdef __cplusplus
 }
 #endif

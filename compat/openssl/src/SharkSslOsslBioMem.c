@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslBioMem.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslBioMem.c 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -378,8 +378,11 @@ BIO_s_mem(void)
    return &method;
 }
 
-BIO*
-BIO_new_mem_buf(const void* data, int length)
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+BIO* BIO_new_mem_buf(const void* data, int64_t length)
+#else
+BIO* BIO_new_mem_buf(const void* data, int length)
+#endif
 {
    BIO* bio;
    SharkSslOsslBioMem* memory;
@@ -389,12 +392,21 @@ BIO_new_mem_buf(const void* data, int length)
       ERR_raise(ERR_LIB_BIO, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
       return NULL;
    }
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+   if (length >= 0 && (uint64_t)length > SIZE_MAX)
+   {
+      ERR_raise(ERR_LIB_BIO, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+      return NULL;
+   }
+#endif
    size = length < 0 ? strlen((const char*)data) : (size_t)length;
+#if !SHARKSSL_OSSL_ENABLE_CMS_READER
    if (size > INT_MAX)
    {
       ERR_raise(ERR_LIB_BIO, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
       return NULL;
    }
+#endif
    bio = BIO_new(BIO_s_mem());
    if (!bio)
    {
@@ -410,3 +422,40 @@ BIO_new_mem_buf(const void* data, int length)
    memory->buffer->max = size;
    return bio;
 }
+
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+#include <stdarg.h>
+#include <stdio.h>
+int BIO_printf(BIO* bio, const char* format, ...)
+{
+   char local[256];
+   char* buffer = local;
+   va_list args, copy;
+   if (!bio || !format)
+   {
+      return -1;
+   }
+   va_start(args, format);
+   va_copy(copy, args);
+   int n = vsnprintf(local, sizeof(local), format, args);
+   va_end(args);
+   if (n >= (int)sizeof(local))
+   {
+      buffer = OPENSSL_malloc((size_t)n + 1);
+      if (!buffer || vsnprintf(buffer, (size_t)n + 1, format, copy) != n)
+      {
+         n = -1;
+      }
+   }
+   va_end(copy);
+   if (n > 0)
+   {
+      n = BIO_write(bio, buffer, n);
+   }
+   if (buffer != local)
+   {
+      OPENSSL_free(buffer);
+   }
+   return n;
+}
+#endif

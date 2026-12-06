@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslEvpKdf.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslEvpKdf.c 7108 2026-12-06 13:55:16Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -361,7 +361,11 @@ EVP_PKEY_CTX*
 EVP_PKEY_CTX_new_id(int id, ENGINE* engine)
 {
    EVP_PKEY_CTX* ctx;
-   if (id != EVP_PKEY_HKDF || engine)
+   if (engine || (id != EVP_PKEY_HKDF
+       #if SHARKSSL_OSSL_ENABLE_X25519
+       && id != EVP_PKEY_X25519
+       #endif
+       ))
    {
       ERR_raise(ERR_LIB_EVP, ERR_R_UNSUPPORTED);
       return NULL;
@@ -374,6 +378,12 @@ EVP_PKEY_CTX_new_id(int id, ENGINE* engine)
    }
    memset(ctx, 0, sizeof(*ctx));
    ctx->owned = 1;
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (id == EVP_PKEY_X25519)
+   {
+      ctx->x25519 = X25519_SELECTED;
+   }
+   #endif
    return ctx;
 }
 
@@ -384,6 +394,9 @@ EVP_PKEY_CTX_free(EVP_PKEY_CTX* ctx)
    {
 #if SHARKSSL_OSSL_HAS_PKEY
       EVP_PKEY_free(ctx->key);
+      #if SHARKSSL_OSSL_ENABLE_X25519
+      EVP_PKEY_free(ctx->peer);
+      #endif
 #endif
       EVP_KDF_CTX_free(ctx->hkdf);
       SHARKSSL_OSSL_FREE(ctx);
@@ -393,6 +406,19 @@ EVP_PKEY_CTX_free(EVP_PKEY_CTX* ctx)
 int
 EVP_PKEY_derive_init(EVP_PKEY_CTX* ctx)
 {
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (ctx && ctx->x25519)
+   {
+      if (!ctx->owned || !ctx->key)
+      {
+         return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, ERR_R_UNSUPPORTED);
+      }
+      EVP_PKEY_free(ctx->peer);
+      ctx->peer = NULL;
+      ctx->x25519 = X25519_DERIVE;
+      return 1;
+   }
+   #endif
    if (!ctx || !ctx->owned || ctx->key)
    {
       return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, ERR_R_UNSUPPORTED);
@@ -464,6 +490,12 @@ EVP_PKEY_CTX_add1_hkdf_info(EVP_PKEY_CTX* ctx, const unsigned char* info, int si
 int
 EVP_PKEY_derive(EVP_PKEY_CTX* ctx, unsigned char* output, size_t* size)
 {
+   #if SHARKSSL_OSSL_ENABLE_X25519
+   if (ctx && ctx->x25519)
+   {
+      return SharkSslOsslX25519_derive(ctx, output, size);
+   }
+   #endif
    if (!ctx || !ctx->hkdf || !size)
    {
       return SHARKSSL_OSSL_FAIL(ERR_LIB_EVP, SHARKSSL_OSSL_R_INVALID_ARGUMENT);

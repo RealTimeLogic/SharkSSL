@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslTlsIo.c 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: SharkSslOsslTlsIo.c 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -100,6 +100,18 @@ static int begin(SSL* ssl)
    }
    if (!ssl->started)
    {
+#if SHARKSSL_OSSL_ENABLE_EAP
+      if (!SharkSslEap_begin(ssl))
+      {
+         return fail(ssl, SSL_ERROR_SSL);
+      }
+#endif
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+      if (ssl->requirePostAuth)
+         return failReason(ssl, SSL_ERROR_SSL, ERR_R_UNSUPPORTED);
+      SharkSslOsslTrace_attach(ssl);
+      SHARKSSL_OSSL_ATOMIC_ADD(&ssl->ctx->connects, 1);
+#endif
       ssl->started = 1;
       if (!validVerify(ssl->role, ssl->verifyMode, NULL))
       {
@@ -120,6 +132,10 @@ static int begin(SSL* ssl)
       {
          return fail(ssl, SSL_ERROR_SSL);
       }
+#if SHARKSSL_OSSL_ENABLE_EAP
+      /* SharkSSL locks the protocol selection once a session is attached. */
+      SharkSslEap_offerSession(ssl);
+#endif
 #if SHARKSSL_SSL_SERVER_CODE && SHARKSSL_ENABLE_CLIENT_AUTH && (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA)
       if (ssl->role == SharkSsl_Server && (ssl->verifyMode & SSL_VERIFY_PEER) &&
           !SharkSslCon_requestClientCertEx(ssl->native, NULL, 0))
@@ -201,6 +217,9 @@ static int flushOutput(SSL* ssl)
             ssl->outputOffset += sent;
             if (sent == length)
             {
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+               SharkSslOsslTrace_sent(ssl, SharkSslCon_getHandshakeData(ssl->native), ssl->outputOffset);
+#endif
                SharkSslCon_setHandshakeDataSent(ssl->native, (U16)ssl->outputOffset);
                ssl->outputOffset = 0;
             }
@@ -209,6 +228,12 @@ static int flushOutput(SSL* ssl)
          {
             ssl->outputOffset += sent;
          }
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+         if (kind != SHARKSSL_OSSL_TLS_HANDSHAKE && sent == length)
+         {
+            SharkSslOsslTrace_sent(ssl, SharkSslCon_getEncData(ssl->native), ssl->outputOffset);
+         }
+#endif
          if (!ok)
          {
             return bioFailure(ssl, ssl->wbio, 0);
@@ -245,13 +270,7 @@ static int flushOutput(SSL* ssl)
    return 1;
 }
 
-struct SharkSslOsslX509StoreCtx
-{
-   SSL* ssl;
-   X509* current;
-   int depth;
-   int error;
-};
+
 
 int SSL_get_ex_data_X509_STORE_CTX_idx(void)
 {
@@ -302,7 +321,7 @@ static int dateError(const SharkSslCertInfo* cert, BaTime now)
    return to < now ? X509_V_ERR_CERT_HAS_EXPIRED : X509_V_OK;
 }
 
-static int verifyPeer(const SSL* ssl, const SharkSslCertInfo* cert, int trustedCA)
+static int verifyPeer(SSL* ssl, const SharkSslCertInfo* cert, int trustedCA)
 {
    const SharkSslCertInfo* iter;
    BaTime now = baGetUnixTime();
@@ -317,6 +336,19 @@ static int verifyPeer(const SSL* ssl, const SharkSslCertInfo* cert, int trustedC
    for (iter = cert; iter; iter = iter->parent)
    {
       int error;
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+      X509* current = SharkSslOsslX509_fromCertInfo(iter, iter == cert);
+      if (!current)
+      {
+         return X509_V_ERR_OUT_OF_MEM;
+      }
+      int allowed = SharkSslOsslX509_security(current, ssl->controls.securityLevel, iter == cert, !iter->parent);
+      X509_free(current);
+      if (!allowed)
+      {
+         return X509_V_ERR_APPLICATION_VERIFICATION;
+      }
+#endif
       if (iter != cert && !iter->parent)
       {
          break; /* The final trust anchor is exempt from date checks. */
@@ -327,7 +359,7 @@ static int verifyPeer(const SSL* ssl, const SharkSslCertInfo* cert, int trustedC
          return error;
       }
    }
-   return SharkSslOsslX509_checkPeerIdentity(cert, &ssl->verifyParam);
+   return SharkSslOsslX509_checkPeerIdentity(cert, &ssl->verifyParam, &ssl->peername);
 }
 
 #if SHARKSSL_ENABLE_CERT_VERIFY_HOOK
@@ -359,7 +391,8 @@ static int checkChain(void* arg, const SharkSslCertInfo* leaf, U8 trustedCA)
    {
       const SharkSslCertInfo* cert;
       const SharkSslCertInfo** chain;
-      X509_STORE_CTX store = {ssl, NULL, 0, X509_V_OK};
+      X509_STORE_CTX store = {0};
+      store.ssl = ssl;
       BaTime now = baGetUnixTime();
       int count = 0;
       /* SharkSSL links from leaf to issuer. Index the transient chain once
@@ -385,7 +418,11 @@ static int checkChain(void* arg, const SharkSslCertInfo* leaf, U8 trustedCA)
       {
          store.depth = --count;
          cert = chain[count];
+#if SHARKSSL_OSSL_ENABLE_EAP
+         store.current = SharkSslEap_verifyCert(ssl, leaf, store.depth);
+#else
          store.current = SharkSslOsslX509_fromCertInfo(cert, cert == leaf);
+#endif
          if (!store.current)
          {
             store.error = X509_V_ERR_OUT_OF_MEM;
@@ -393,6 +430,16 @@ static int checkChain(void* arg, const SharkSslCertInfo* leaf, U8 trustedCA)
             accepted = 0;
             break;
          }
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+         if (!SharkSslOsslX509_security(store.current, ssl->controls.securityLevel, cert == leaf, !cert->parent && trustedCA))
+         {
+            store.error = X509_V_ERR_APPLICATION_VERIFICATION;
+            X509_free(store.current);
+            ssl->policyRejected = 1;
+            accepted = 0;
+            break;
+         }
+#endif
          if (!cert->parent && !trustedCA)
          {
             accepted = notifyVerify(&store, X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY);
@@ -407,7 +454,7 @@ static int checkChain(void* arg, const SharkSslCertInfo* leaf, U8 trustedCA)
          }
          if (accepted && cert == leaf)
          {
-            int error = SharkSslOsslX509_checkPeerIdentity(cert, &ssl->verifyParam);
+            int error = SharkSslOsslX509_checkPeerIdentity(cert, &ssl->verifyParam, &ssl->peername);
             if (error)
             {
                accepted = notifyVerify(&store, error);
@@ -431,12 +478,22 @@ static int checkChain(void* arg, const SharkSslCertInfo* leaf, U8 trustedCA)
    {
       ssl->policyRejected = 1;
    }
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   if (accepted && trustedCA && !SharkSslOsslTls_verifiedChain(ssl, leaf))
+      ssl->chainError = 1;
+#endif
    return !ssl->policyRejected;
 }
 #endif
 
 static int finishHandshake(SSL* ssl)
 {
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+   if (ssl->trace.traceError)
+   {
+      return fail(ssl, SSL_ERROR_SSL);
+   }
+#endif
    if (!ssl->ready && SharkSslCon_isHandshakeComplete(ssl->native))
    {
       if (!SharkSslOsslTls_checkControls(ssl))
@@ -458,10 +515,20 @@ static int finishHandshake(SSL* ssl)
 #if SHARKSSL_ENABLE_CERT_VERIFY_HOOK
             /* A waived error remains visible on a successful handshake. Do
                not rerun that decision. Still fail closed on lost metadata. */
+#if SHARKSSL_OSSL_ENABLE_EAP
+            if (cert && !ssl->policyChecked && SharkSslEap_resumedPolicy(ssl))
+            {
+               /* Reapply the current EAP policy to the authenticated, retained chain. */
+               if (!checkChain(ssl, cert, SharkSslCon_trustedCA(ssl->native)))
+               {
+                  return failReason(ssl, SSL_ERROR_SSL, SSL_R_CERTIFICATE_VERIFY_FAILED);
+               }
+            }
+#endif
             if (cert && ssl->verifyHook.verify && !ssl->policyChecked)
             {
-               /* This adapter always uses a full handshake. A retained
-                  certificate alone cannot stand in for the installed policy. */
+               /* A retained certificate alone cannot stand in for the
+                  current certificate policy. */
                ssl->verifyResult = X509_V_ERR_CERT_REJECTED;
                return failReason(ssl, SSL_ERROR_SSL, SSL_R_CERTIFICATE_VERIFY_FAILED);
             }
@@ -476,7 +543,14 @@ static int finishHandshake(SSL* ssl)
             }
          }
       }
+#if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
+      SHARKSSL_OSSL_ATOMIC_ADD(&ssl->ctx->connectsGood, 1);
+      ssl->sessionTime = (long)baGetUnixTime();
+#endif
       ssl->ready = 1;
+#if SHARKSSL_OSSL_ENABLE_EAP
+      SharkSslEap_handshakeDone(ssl);
+#endif
    }
    return 1;
 }
@@ -570,6 +644,12 @@ static int validVerify(SharkSsl_Role role, int mode, SSL_verify_cb callback)
       return 0;
    }
 #endif
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   if (role == SharkSsl_Client)
+   {
+      mode &= ~SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
+   }
+#endif
    return (mode == SSL_VERIFY_NONE ||
                        ((role == SharkSsl_Client || role == SharkSsl_Unspecified) && mode == SSL_VERIFY_PEER)
 #if SHARKSSL_SSL_SERVER_CODE && SHARKSSL_ENABLE_CLIENT_AUTH && (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA)
@@ -630,12 +710,30 @@ X509_VERIFY_PARAM* SSL_CTX_get0_param(SSL_CTX* ctx)
    return ctx ? &ctx->verifyParam : NULL;
 }
 
+X509_VERIFY_PARAM* SSL_get0_param(SSL* ssl)
+{
+   return ssl ? &ssl->verifyParam : NULL;
+}
+
 void X509_VERIFY_PARAM_set_hostflags(X509_VERIFY_PARAM* param, unsigned int flags)
 {
    if (param)
    {
       param->hostflags = flags;
    }
+}
+
+void SSL_set_hostflags(SSL* ssl, unsigned int flags)
+{
+   if (ssl)
+   {
+      X509_VERIFY_PARAM_set_hostflags(&ssl->verifyParam, flags);
+   }
+}
+
+const char* SSL_get0_peername(SSL* ssl)
+{
+   return (ssl && ssl->ready) ? ssl->peername : NULL;
 }
 
 int X509_VERIFY_PARAM_set1_host(X509_VERIFY_PARAM* param, const char* hostname, size_t length)
@@ -781,7 +879,7 @@ int SSL_accept(SSL* ssl)
    return SSL_do_handshake(ssl);
 }
 
-static void setInitialRole(SSL* ssl, SharkSsl_Role role)
+static void setRoleLocked(SSL* ssl, SharkSsl_Role role)
 {
    SharkSsl* owner;
    SharkSslCon* connection;
@@ -822,6 +920,18 @@ static void setInitialRole(SSL* ssl, SharkSsl_Role role)
    }
    ssl->role = role;
    ssl->native = connection;
+}
+
+static void setInitialRole(SSL* ssl, SharkSsl_Role role)
+{
+   if (!ssl)
+   {
+      ERR_raise(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER);
+      return;
+   }
+   SharkSslOsslTls_lock(ssl->ctx);
+   setRoleLocked(ssl, role);
+   SharkSslOsslTls_unlock(ssl->ctx);
 }
 
 void SSL_set_accept_state(SSL* ssl)
@@ -936,6 +1046,12 @@ int SSL_in_before(const SSL* ssl)
 
 int SSL_clear(SSL* ssl)
 {
+#if SHARKSSL_OSSL_ENABLE_EAP
+   if (ssl && (ssl->started || ssl->fatalError))
+   {
+      return SharkSslEap_clear(ssl);
+   }
+#endif
    /* Event loops clear a newly configured SSL before choosing its role.
       Reusing a live native connection would also require resetting its
       record keys, buffers and pending alerts. Require a fresh SSL for it. */
@@ -1084,6 +1200,13 @@ int SSL_write(SSL* ssl, const void* buffer, int size)
 int SSL_shutdown(SSL* ssl)
 {
    int first;
+#if SHARKSSL_OSSL_ENABLE_EAP
+   if (ssl && SharkSslEap_quiet(ssl))
+   {
+      ssl->shutdown = SSL_SENT_SHUTDOWN | SSL_RECEIVED_SHUTDOWN;
+      return 1;
+   }
+#endif
    if (!begin(ssl))
    {
       return -1;
@@ -1136,6 +1259,21 @@ int SSL_get_shutdown(const SSL* ssl)
 {
    return ssl ? ssl->shutdown : 0;
 }
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+void SSL_set_shutdown(SSL* ssl, int mode)
+{
+   if (ssl)
+   {
+      ssl->shutdown = mode & (SSL_SENT_SHUTDOWN | SSL_RECEIVED_SHUTDOWN);
+      if (ssl->outputKind != SHARKSSL_OSSL_TLS_CLOSE)
+         ssl->closeFlushed = !!(mode & SSL_SENT_SHUTDOWN);
+   }
+}
+void SSL_set_read_ahead(SSL* ssl, int enabled)
+{
+   if (ssl) ssl->readAhead = enabled != 0;
+}
+#endif
 
 int SSL_get_error(const SSL* ssl, int result)
 {
@@ -1150,6 +1288,76 @@ int SSL_pending(const SSL* ssl)
 int SSL_is_init_finished(const SSL* ssl)
 {
    return ssl ? ssl->ready : 0;
+}
+
+int SSL_export_keying_material(SSL* ssl, unsigned char* out, size_t outLen, const char* label, size_t labelLen, const unsigned char* context, size_t contextLen, int useContext)
+{
+#if SHARKSSL_ENABLE_EXPORTER
+   const U8 emptyContext = 0;
+   if (!ssl || !out || !outLen || !label || !labelLen ||
+       outLen > UINT32_MAX || labelLen > UINT32_MAX ||
+       (useContext && (contextLen > UINT32_MAX || (!context && contextLen))))
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
+   }
+   if (!ssl->ready || ssl->fatalError || !ssl->native)
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_TLS_FAILURE);
+   }
+   if (!SharkSslCon_exportKeyingMaterial(ssl->native, out, label,
+       useContext ? (context ? context : &emptyContext) : NULL,
+       (U32)outLen, (U32)labelLen, useContext ? (U32)contextLen : 0))
+   {
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_TLS_FAILURE);
+   }
+   return 1;
+#else
+   (void)ssl;
+   (void)out;
+   (void)outLen;
+   (void)label;
+   (void)labelLen;
+   (void)context;
+   (void)contextLen;
+   (void)useContext;
+   return SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, ERR_R_UNSUPPORTED);
+#endif
+}
+
+#if (SHARKSSL_ENABLE_EXPORTER && SHARKSSL_TLS_1_2)
+static size_t getTLS12Random(const SSL* ssl, unsigned char* out, size_t outLen, SharkSsl_Role role)
+{
+   if (!ssl || !ssl->ready || ssl->fatalError || !ssl->native || (outLen && !out))
+   {
+      return 0;
+   }
+   return SharkSslCon_getTLS12Random(ssl->native, out,
+      (U32)(outLen > SSL3_RANDOM_SIZE ? SSL3_RANDOM_SIZE : outLen), role);
+}
+#endif
+
+size_t SSL_get_client_random(const SSL* ssl, unsigned char* out, size_t outLen)
+{
+#if (SHARKSSL_ENABLE_EXPORTER && SHARKSSL_TLS_1_2)
+   return getTLS12Random(ssl, out, outLen, SharkSsl_Client);
+#else
+   (void)ssl;
+   (void)out;
+   (void)outLen;
+   return 0;
+#endif
+}
+
+size_t SSL_get_server_random(const SSL* ssl, unsigned char* out, size_t outLen)
+{
+#if (SHARKSSL_ENABLE_EXPORTER && SHARKSSL_TLS_1_2)
+   return getTLS12Random(ssl, out, outLen, SharkSsl_Server);
+#else
+   (void)ssl;
+   (void)out;
+   (void)outLen;
+   return 0;
+#endif
 }
 
 int SSL_version(const SSL* ssl)

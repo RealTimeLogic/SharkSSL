@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSSL.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSSL.h 7091 2026-12-04 12:03:40Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -759,23 +759,23 @@ typedef U16 SharkSslSANLen;
  */
 typedef struct SharkSslCertDN
 {
-   const U8 *countryName; /**< ISO3166 country code */
+   const U8 *countryName;  /**< ISO3166 country code */
    const U8 *province;  /**< State or Province */
-   const U8 *locality; /**< The city or town name */ 
-   const U8 *organization; /**< Organization Name (company or department) */
-   const U8 *unit; /**< Organizational Unit (OU: department or organization unit) */
+   const U8 *locality;  /**< The city or town name */
+   const U8 *organization;  /**< Organization Name (company or department) */
+   const U8 *unit;  /**< Organizational Unit (OU: department or organization unit) */
    /** Common Name is the Host + Domain Name (example:
        www.mycompany.com, where www is host and mycompany.com is Domain
        Name) */
    const U8 *commonName;
    const U8 *emailAddress;
 
-   U8 countryNameLen;   /** length in bytes of the field "country" */
-   U8 provinceLen;      /** length in bytes of the field "province" */
-   U8 localityLen;      /** length in bytes of the field "locality" */
+   U8 countryNameLen;  /** length in bytes of the field "country" */
+   U8 provinceLen;  /** length in bytes of the field "province" */
+   U8 localityLen;  /** length in bytes of the field "locality" */
    U8 organizationLen;  /** length in bytes of the field "organization" */
-   U8 unitLen;          /** length in bytes of the field "unit" */
-   U8 commonNameLen;    /** length in bytes of the field "common name" */
+   U8 unitLen;  /** length in bytes of the field "unit" */
+   U8 commonNameLen;  /** length in bytes of the field "common name" */
    U8 emailAddressLen;  /** length in bytes of the field "emailAddress" */
 } SharkSslCertDN;
 
@@ -843,7 +843,7 @@ typedef struct SharkSslCertInfo
     *  UTCTime: 2-digit year; GeneralizedTime: 4-digit year (years > 2050)
     *  GeneralizedTime: 4-digit year for years > 2050
     */
-   U8 *timeTo;    /* declaration of U8 timeToLen below */
+   U8 *timeTo;  /* declaration of U8 timeToLen below */
 
    /** The entity who has signed and issued the certificate (<a 
        href="http://tools.ietf.org/html/rfc2459#section-4.1.2.4"
@@ -857,18 +857,30 @@ typedef struct SharkSslCertInfo
     */
    SharkSslCertDN subject;
 
-   #if SHARKSSL_ENABLE_CERT_COMMON_NAMES
+   #if (SHARKSSL_ENABLE_CERT_COMMON_NAMES || SHARKSSL_ENABLE_CERT_X509_METADATA)
    /** DER Name (including the SEQUENCE header), borrowed for the lifetime
        of this certificate info. Preserves common-name order and string tags. */
    const U8 *subjectNameDER;
-   U32 subjectNameDERLen; /**< Number of bytes in subjectNameDER. */
+   U32 subjectNameDERLen;  /**< Number of bytes in subjectNameDER. */
+   #endif
+
+   #if SHARKSSL_ENABLE_CERT_X509_METADATA
+   const U8 *issuerNameDER;  /**< Complete DER issuer Name. */
+   U32 issuerNameDERLen;
+   const U8 *extensionsDER;  /**< Contents of the validated Extensions SEQUENCE. */
+   U32 extensionsDERLen;
    #endif
 
    #if SHARKSSL_ENABLE_CERT_SPKI
    /** Encoded SubjectPublicKeyInfo including its SEQUENCE header. Borrowed
        from the certificate info. Cloned issuer entries have NULL and zero. */
    const U8 *subjectPublicKeyInfoDER;
-   U32 subjectPublicKeyInfoDERLen; /**< Length of subjectPublicKeyInfoDER in bytes. */
+   U32 subjectPublicKeyInfoDERLen;  /**< Length of subjectPublicKeyInfoDER in bytes. */
+   #endif
+
+   #if SHARKSSL_ENABLE_CERT_DER
+   const U8 *certificateDER;  /**< Complete DER certificate, including its outer SEQUENCE. */
+   U32 certificateDERLen;
    #endif
 
    /** Subject Alternative Names 
@@ -1221,6 +1233,50 @@ SHARKSSL_API int SharkSslCon_proactiveKeyUpdate(SharkSslCon *o);
 U8 SharkSslCon_isHandshakeComplete(SharkSslCon *o);
 
 
+#if SHARKSSL_ENABLE_EXPORTER
+/**
+ * Derive application keying material when SharkSslCon_isHandshakeComplete
+ * returns 1 or 2. Both peers obtain the same bytes for the same label, context
+ * and output length. Repeated calls and TLS 1.3 KeyUpdate preserve this
+ * result. A resumed connection produces fresh application keying material.
+ *
+ * \param o Established native TLS 1.3 or TLS 1.2 connection. TLS 1.2 requires
+ * the extended master secret and rejects labels that overlap a reserved TLS
+ * key schedule label. A TLS 1.2 server that supports renegotiation also
+ * rejects the RFC 9266 label "EXPORTER-Channel-Binding".
+ * \param out Buffer for outLen bytes. Use its contents only on success.
+ * \param label Application protocol's ASCII label, excluding a terminating NUL.
+ * \param context Optional application context. Pass NULL and zero for absent
+ * context, or a valid pointer and zero for present but empty context. These
+ * produce different output in TLS 1.2 and identical output in TLS 1.3.
+ * \param outLen Positive number of bytes to derive. The TLS 1.3 maximum is
+ * 255 times the suite's hash length.
+ * \param labelLen Number of label bytes, from 1 to 249 in TLS 1.3.
+ * \param contextLen Number of context bytes, at most 65535 in TLS 1.2.
+ * \return 1 on success. Returns 0 for invalid arguments, an incomplete,
+ * closed or failed connection, an unavailable exporter, or a derivation error.
+ */
+SHARKSSL_API U8 SharkSslCon_exportKeyingMaterial(SharkSslCon *o, U8 *out, const char *label, const U8 *context, U32 outLen, U32 labelLen, U32 contextLen);
+
+
+#if SHARKSSL_TLS_1_2
+/**
+ * Copy a public Hello random from an established native TLS 1.2 connection
+ * that negotiated the extended master secret. The EAP-TLS 1.2 Session-Id
+ * uses the client random followed by the server random.
+ *
+ * \param o Established TLS 1.2 connection.
+ * \param out Destination buffer. May be NULL when outLen is zero.
+ * \param outLen Buffer capacity in bytes. Pass zero to query the available length.
+ * \param role #SharkSsl_Client for ClientHello or #SharkSsl_Server for ServerHello.
+ * \return Number of bytes copied, up to 32. A length query returns 32.
+ * Returns zero when unavailable or for invalid arguments.
+ */
+SHARKSSL_API U8 SharkSslCon_getTLS12Random(SharkSslCon *o, U8 *out, U32 outLen, SharkSsl_Role role);
+#endif
+#endif
+
+
 /** This function is used in conjunction with state
     SharkSslCon_Encrypted returned by function
     #SharkSslCon_encrypt. 
@@ -1546,7 +1602,7 @@ typedef struct SharkSslCertVerifyHook
    /** Inspect the borrowed, read-only leaf and its parents during this call.
        Do not perform recursive I/O, free the connection, or retain chain pointers. */
    int (*verify)(void *arg, const SharkSslCertInfo *leaf, U8 trustedCA);
-   void *arg; /**< Application context passed to verify. */
+   void *arg;  /**< Application context passed to verify. */
 } SharkSslCertVerifyHook;
 
 /** Install a certificate policy before the first I/O.
@@ -1577,7 +1633,7 @@ SHARKSSL_API SharkSslCertInfo  *SharkSslCon_getCertInfo(SharkSslCon *o);
 SHARKSSL_API U8 SharkSslCon_receivedEmptyCertificate(SharkSslCon *o);
 
 
-#if (SHARKSSL_ENABLE_CERTINFO_PARSE_API && (SHARKSSL_SSL_CLIENT_CODE || SHARKSSL_SSL_SERVER_CODE || SHARKSSL_ENABLE_CSR_SIGNING || SHARKSSL_SSL_TOOLS_CODE))
+#if (SHARKSSL_ENABLE_CERTINFO_PARSE_API && (SHARKSSL_SSL_CLIENT_CODE || SHARKSSL_SSL_SERVER_CODE || SHARKSSL_ENABLE_CSR_SIGNING || SHARKSSL_SSL_TOOLS_CODE || SHARKSSL_ENABLE_SIGNER_CHAIN))
 /**
  * \ingroup SharkSslCertApi
  * Parse a DER certificate and return its certificate information.

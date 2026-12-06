@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslErr.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslErr.c 7105 2026-12-06 07:48:19Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -38,6 +38,9 @@
  */
 
 #include "SharkSslOsslErr.h"
+#if SHARKSSL_OSSL_ENABLE_CMS
+#include <openssl/cms.h>
+#endif
 #include <limits.h>
 #include <string.h>
 
@@ -166,6 +169,10 @@ const char* ERR_lib_error_string(unsigned long code)
          return "digital envelope routines";
       case ERR_LIB_PEM:
          return "PEM routines";
+#if SHARKSSL_OSSL_ENABLE_CMS
+      case ERR_LIB_CMS:
+         return "CMS routines";
+#endif
       case ERR_LIB_X509:
          return "x509 certificate routines";
       case ERR_LIB_CRYPTO:
@@ -199,6 +206,18 @@ const char* ERR_reason_error_string(unsigned long code)
    }
    switch (ERR_GET_LIB(code))
    {
+#if SHARKSSL_OSSL_ENABLE_CMS
+      case ERR_LIB_CMS:
+         if (reason == CMS_R_VERIFICATION_FAILURE)
+         {
+            return "CMS digest or signature verification failed";
+         }
+         if (reason == CMS_R_CERTIFICATE_VERIFY_ERROR)
+         {
+            return "CMS signer certificate verification failed";
+         }
+         break;
+#endif
       case ERR_LIB_SSL:
          switch (reason)
          {

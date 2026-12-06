@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkMQTT.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkMQTT.h 7051 2026-12-01 21:43:08Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2015 - 2026
  *
@@ -188,8 +188,8 @@ typedef struct
 } MqttCredentials;
 
 
-/** SharkMQTT structure.
-    See [SharkMQ library](@ref MQTTLib) for details.
+/** [SharkMQTT](https://realtimelogic.com/products/sharkmqtt/) is an embedded MQTT client for publishing and subscribing to messages over TLS.
+    See the [client API](@ref MQTTLib) for connection and messaging functions.
  */
 typedef struct
 {

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: bio.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: bio.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -40,6 +40,10 @@
 #ifndef SHARKSSL_EXPERIMENT_OPENSSL_BIO_H
 #define SHARKSSL_EXPERIMENT_OPENSSL_BIO_H
 #include <SharkSslOsslConfig.h>
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#include <openssl/err.h>
+#include <openssl/buffer.h>
+#endif
 #if SHARKSSL_OSSL_HAS_BIO
 #include <stdint.h>
 #include <stddef.h>
@@ -52,7 +56,11 @@
 #define BIO_TYPE_SOURCE_SINK 0x0400
 #define BIO_TYPE_MEM (1 | BIO_TYPE_SOURCE_SINK)
 #if SHARKSSL_OSSL_ENABLE_FILE_BIO
+#include <stdio.h>
 #define BIO_TYPE_FILE (2 | BIO_TYPE_SOURCE_SINK)
+#define BIO_C_FILE_TELL 133
+#define BIO_tell(b) BIO_ctrl((b),BIO_C_FILE_TELL,0,NULL)
+#define BIO_new_fp SharkSslOssl_BIO_new_fp
 #define BIO_C_GET_FILE_PTR 107
 #define BIO_C_SET_FILENAME 108
 #define BIO_FP_READ 0x02
@@ -66,6 +74,8 @@
 #define BIO_TYPE_DESCRIPTOR 0x0100
 #define BIO_TYPE_SOCKET (5 | BIO_TYPE_SOURCE_SINK | BIO_TYPE_DESCRIPTOR)
 #define BIO_C_SET_FD 104
+#define BIO_C_SET_NBIO 102
+#define BIO_set_nbio(b,on) BIO_ctrl((b),BIO_C_SET_NBIO,(on),NULL)
 #define BIO_C_GET_FD 105
 #define BIO_s_socket SharkSslOssl_BIO_s_socket
 #define BIO_new_socket SharkSslOssl_BIO_new_socket
@@ -116,6 +126,7 @@
 #define BIO_meth_set_read SharkSslOssl_BIO_meth_set_read
 #define BIO_meth_set_write SharkSslOssl_BIO_meth_set_write
 #define BIO_puts SharkSslOssl_BIO_puts
+#define BIO_gets SharkSslOssl_BIO_gets
 #define BIO_meth_set_puts SharkSslOssl_BIO_meth_set_puts
 #define BIO_ctrl_wpending SharkSslOssl_BIO_ctrl_wpending
 #define BIO_number_read SharkSslOssl_BIO_number_read
@@ -128,7 +139,11 @@
 #define BIO_meth_set_create SharkSslOssl_BIO_meth_set_create
 #define BIO_meth_set_destroy SharkSslOssl_BIO_meth_set_destroy
 #define BIO_s_mem SharkSslOssl_BIO_s_mem
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+#define BIO_new_mem_buf SharkSslOssl_BIO_new_mem_buf_sized
+#else
 #define BIO_new_mem_buf SharkSslOssl_BIO_new_mem_buf
+#endif
 
 #define BIO_should_read(b) BIO_test_flags((b),BIO_FLAGS_READ)
 #define BIO_should_write(b) BIO_test_flags((b),BIO_FLAGS_WRITE)
@@ -157,6 +172,7 @@ BIO* BIO_new(const BIO_METHOD* method);
 #if SHARKSSL_OSSL_ENABLE_FILE_BIO
 const BIO_METHOD* BIO_s_file(void);
 BIO* BIO_new_file(const char* path, const char* mode);
+BIO* BIO_new_fp(FILE* file, int flags);
 #endif
 #if SHARKSSL_OSSL_HAS_TLS && SHARKSSL_OSSL_ENABLE_SOCKET
 const BIO_METHOD* BIO_s_socket(void);
@@ -186,6 +202,7 @@ void BIO_meth_free(BIO_METHOD* method);
 int BIO_meth_set_read(BIO_METHOD* method, int (*callback)(BIO*, char*, int));
 int BIO_meth_set_write(BIO_METHOD* method, int (*callback)(BIO*, const char*, int));
 int BIO_puts(BIO* bio, const char* text);
+int BIO_gets(BIO* bio, char* text, int size);
 int BIO_meth_set_puts(BIO_METHOD* method, int (*callback)(BIO*, const char*));
 size_t BIO_ctrl_wpending(BIO* bio);
 uint64_t BIO_number_read(BIO* bio);
@@ -200,10 +217,32 @@ int BIO_meth_set_ctrl(BIO_METHOD* method,long (*callback)(BIO*,int,long,void*));
 int BIO_meth_set_create(BIO_METHOD* method,int (*callback)(BIO*));
 int BIO_meth_set_destroy(BIO_METHOD* method,int (*callback)(BIO*));
 const BIO_METHOD* BIO_s_mem(void);
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+BIO* BIO_new_mem_buf(const void* data, int64_t length);
+#else
 BIO* BIO_new_mem_buf(const void* data, int length);
+#endif
+
+
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#define BIO_free_all(b) ((void)BIO_free(b))
+#define BIO_push(b,next) SHARKSSL_OSSL_UNAVAILABLE(BIO*)
+#endif
 
 #ifdef __cplusplus
 }
 #endif
 #endif /* SHARKSSL_OSSL_HAS_BIO */
+#if SHARKSSL_OSSL_ENABLE_CMS_READER
+#define BIO_printf SharkSslOssl_BIO_printf
+#ifdef __cplusplus
+extern "C" {
+#endif
+int BIO_printf(BIO* bio, const char* format, ...);
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+
 #endif

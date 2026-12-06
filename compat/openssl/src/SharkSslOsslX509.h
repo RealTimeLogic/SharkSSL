@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslX509.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslX509.h 7105 2026-12-06 07:48:19Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -39,14 +39,18 @@
 
 #ifndef _SharkSslOsslX509_h
 #define _SharkSslOsslX509_h
-#include <openssl/x509.h>
 #include <SharkSSL.h>
+#include <openssl/x509.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
+#if SHARKSSL_OSSL_ENABLE_CMS
+#include <SharkSslCSR.h>
+SharkSslCertDER SharkSslOsslX509_der(const X509* cert);
+#endif
 X509* SharkSslOsslX509_fromCertInfo(const SharkSslCertInfo* info, int leaf);
 /* Return X509_V_OK or the identity error for the peer's leaf certificate. */
-int SharkSslOsslX509_checkPeerIdentity(const SharkSslCertInfo* info, const X509_VERIFY_PARAM* param);
+int SharkSslOsslX509_checkPeerIdentity(const SharkSslCertInfo* info, const X509_VERIFY_PARAM* param, char** peername);
 #ifdef __cplusplus
 }
 #endif

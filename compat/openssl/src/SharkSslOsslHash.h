@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslHash.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: SharkSslOsslHash.h 7108 2026-12-06 13:55:16Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -52,11 +52,17 @@
 #if SHARKSSL_OSSL_ENABLE_SHA1 && !SHARKSSL_USE_SHA1
 #error The SHA-1 digest adapter requires native SHARKSSL_USE_SHA1
 #endif
+#if SHARKSSL_OSSL_ENABLE_MD5 && !SHARKSSL_USE_MD5
+#error The MD5 digest adapter requires native SHARKSSL_USE_MD5
+#endif
 #define SHARKSSL_OSSL_HASH_MAX (((U64)1 << 61) - 1)
 typedef struct
 {
    union
    {
+#if SHARKSSL_OSSL_ENABLE_MD5
+      SharkSslMd5Ctx md5;
+#endif
 #if SHARKSSL_OSSL_ENABLE_SHA1
       SharkSslSha1Ctx sha1;
 #endif
@@ -79,8 +85,16 @@ struct SharkSslOsslMd
    const char* legacyName; /* Static algorithm descriptors have process lifetime. */
    int id;
 };
+#if SHARKSSL_OSSL_ENABLE_X25519
+enum SharkSslOsslX25519Operation { X25519_NONE, X25519_SELECTED, X25519_KEYGEN, X25519_DERIVE };
+int SharkSslOsslX25519_derive(EVP_PKEY_CTX* ctx, U8* out, size_t* size);
+#endif
 struct SharkSslOsslPkeyCtx
 {
+#if SHARKSSL_OSSL_ENABLE_X25519
+   enum SharkSslOsslX25519Operation x25519;
+   EVP_PKEY* peer;
+#endif
    EVP_PKEY* key;
    EVP_KDF_CTX* hkdf; /* Allocated only for an initialized HKDF operation. */
    int owned;

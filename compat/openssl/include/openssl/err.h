@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: err.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: err.h 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -53,10 +53,15 @@
 #endif
 
 #define ERR_LIB_EVP 6
+#define ERR_LIB_ASN1 13
 #define ERR_LIB_PEM 9
 #define ERR_LIB_X509 11
+#if SHARKSSL_OSSL_ENABLE_CMS
+#define ERR_LIB_CMS 46
+#endif
 #define ERR_LIB_CRYPTO 15
 #define ERR_LIB_SSL 20
+#define ERR_LIB_SYS 2
 #define ERR_LIB_BIO 32
 #define ERR_LIB_RAND 36
 #define ERR_LIB_USER 128
@@ -108,6 +113,17 @@ char* ERR_error_string(unsigned long code, char* buffer);
 void ERR_error_string_n(unsigned long code, char* buffer, size_t size);
 const char* ERR_reason_error_string(unsigned long code);
 const char* ERR_lib_error_string(unsigned long code);
+
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#define ERR_TXT_STRING 2
+#define ERR_R_SYS_LIB ERR_R_INTERNAL_ERROR
+#define ERR_R_PEM_LIB ERR_R_INTERNAL_ERROR
+#define SSLerr(func,reason) ERR_raise(ERR_LIB_SSL,reason)
+#define ERR_get_error_line_data SharkSslOssl_ERR_get_error_line_data
+unsigned long ERR_get_error_line_data(const char **file, int *line, const char **data, int *flags);
+#define SHARKSSL_OSSL_UNAVAILABLE(type) (ERR_raise(ERR_LIB_SSL, ERR_R_UNSUPPORTED), (type)0)
+#endif
+
 #ifdef __cplusplus
 }
 #endif

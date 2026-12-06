@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslTlsCredentials.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslTlsCredentials.c 7111 2026-12-06 22:04:33Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -40,6 +40,9 @@
 #include "SharkSslOsslTls.h"
 #include "SharkSslCert.h"
 #include <SharkSslOsslPem.h>
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+#include <openssl/pem.h>
+#endif
 #include "SharkSslOsslPemKey.h"
 
 static void freeText(char* text)
@@ -86,6 +89,13 @@ static void freeStore(SharkSslCertStore* store)
 
 void SharkSslOsslTls_credentialsFree(SSL_CTX* ctx)
 {
+#if SHARKSSL_OSSL_ENABLE_POSIX_THREADS && SHARKSSL_OSSL_ENABLE_COMPAT11
+   sk_X509_OBJECT_pop_free(ctx->storeObjects, X509_OBJECT_free);
+#endif
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   X509_free(ctx->localCertificate);
+   ctx->localCertificate = NULL;
+#endif
    freeText(ctx->certificate);
    freeBlob(ctx->key);
    freeText(ctx->authorities);
@@ -164,7 +174,7 @@ static int keyMatches(const SharkSslCertKey* pub, SharkSslCert privateKey)
    return 0;
 }
 
-static int certificates(const char* pem, int firstOnly, SharkSslCertStore* store,
+static int certificates(const char* pem, int firstOnly, unsigned limit, SharkSslCertStore* store,
                         size_t* firstSize, SharkSslCert key, int* match)
 {
    const char* cursor = pem;
@@ -179,7 +189,7 @@ static int certificates(const char* pem, int firstOnly, SharkSslCertStore* store
       SharkSslCertParam parsed;
       U8* der;
       U32 len;
-      if (++count > (store ? 128U : 16U) || capacity < 4)
+      if (++count > limit || capacity < 4)
       {
          return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, SHARKSSL_OSSL_R_PEM_FAILURE);
       }
@@ -281,7 +291,11 @@ static SharkSsl* createCoordinator(SharkSsl_Role role, SharkSslCert identity, Sh
       ERR_raise(ERR_LIB_PEM, ERR_R_MALLOC_FAILURE);
       return NULL;
    }
+#if SHARKSSL_OSSL_ENABLE_EAP
+   SharkSsl_constructor(native, role, SHARKSSL_EAP_CACHE_SLOTS, (U16)inputSize, 4096);
+#else
    SharkSsl_constructor(native, role, 0, (U16)inputSize, 4096);
+#endif
    if ((identity && !SharkSsl_addCertificateEx(native, identity, SharkSslKey_vectSize((SharkSslKey)identity))) ||
        (list && !SharkSsl_setCAList(native, list)))
    {
@@ -372,7 +386,7 @@ static int loadCertificate(SSL_CTX* ctx, const char* pem, int chain)
    {
       return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
    }
-   if (!certificates(pem, !chain, NULL, &firstSize, ctx->key, &match))
+   if (!certificates(pem, !chain, 16, NULL, &firstSize, ctx->key, &match))
    {
       return 0;
    }
@@ -386,14 +400,32 @@ static int loadCertificate(SSL_CTX* ctx, const char* pem, int chain)
       freeText(replacement);
       return 0;
    }
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   BIO* input = BIO_new_mem_buf(replacement, -1);
+   X509* local = input ? PEM_read_bio_X509(input, NULL, NULL, NULL) : NULL;
+   BIO_free(input);
+   if (!local)
+   {
+      freeText(replacement);
+      freeBlob(identity);
+      return 0;
+   }
+#endif
    if (!replaceNative(ctx, identity, ctx->caList))
    {
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+      X509_free(local);
+#endif
       freeText(replacement);
       freeBlob(identity);
       return 0;
    }
    freeText(ctx->certificate);
    freeBlob(ctx->identity);
+#if SHARKSSL_OSSL_ENABLE_COMPAT11
+   X509_free(ctx->localCertificate);
+   ctx->localCertificate = local;
+#endif
    ctx->certificate = replacement;
    ctx->identity = identity;
    if (!match)
@@ -420,10 +452,44 @@ void SSL_CTX_set_default_passwd_cb_userdata(SSL_CTX* ctx, void* data)
    }
 }
 
+static int installKey(SSL_CTX* ctx, SharkSslCert parsed)
+{
+   SharkSslCert identity;
+   if (ctx->certificate)
+   {
+      int match;
+      if (!certificates(ctx->certificate, 1, 16, NULL, NULL, parsed, &match))
+      {
+         freeBlob(parsed);
+         return 0;
+      }
+      if (!match)
+      {
+         freeBlob(parsed);
+         return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, SHARKSSL_OSSL_R_PEM_FAILURE);
+      }
+   }
+   if (!makeIdentity(ctx->certificate, parsed, &identity))
+   {
+      freeBlob(parsed);
+      return 0;
+   }
+   if (!replaceNative(ctx, identity, ctx->caList))
+   {
+      freeBlob(parsed);
+      freeBlob(identity);
+      return 0;
+   }
+   freeBlob(ctx->key);
+   freeBlob(ctx->identity);
+   ctx->key = parsed;
+   ctx->identity = identity;
+   return 1;
+}
+
 static int loadKey(SSL_CTX* ctx, const char* pem)
 {
    SharkSslCert parsed = NULL;
-   SharkSslCert identity;
    int status;
    if (!ctx || !pem || ctx->connections || strlen(pem) > SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT)
    {
@@ -458,37 +524,27 @@ static int loadKey(SSL_CTX* ctx, const char* pem)
       }
       return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, reason);
    }
-   if (ctx->certificate)
-   {
-      int match;
-      if (!certificates(ctx->certificate, 1, NULL, NULL, parsed, &match))
-      {
-         freeBlob(parsed);
-         return 0;
-      }
-      if (!match)
-      {
-         freeBlob(parsed);
-         return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, SHARKSSL_OSSL_R_PEM_FAILURE);
-      }
-   }
-   if (!makeIdentity(ctx->certificate, parsed, &identity))
-   {
-      freeBlob(parsed);
-      return 0;
-   }
-   if (!replaceNative(ctx, identity, ctx->caList))
-   {
-      freeBlob(parsed);
-      freeBlob(identity);
-      return 0;
-   }
-   freeBlob(ctx->key);
-   freeBlob(ctx->identity);
-   ctx->key = parsed;
-   ctx->identity = identity;
-   return 1;
+   return installKey(ctx, parsed);
 }
+
+#if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_COMPAT11
+int SharkSslOsslTls_copyKey(SSL_CTX* ctx, SharkSslCert key)
+{
+   U16 size = key ? SharkSslKey_vectSize((SharkSslKey)key) : 0;
+   U8* copy;
+   if (!ctx || ctx->connections || !size)
+   {
+      return 0;
+   }
+   copy = (U8*)baMalloc(size);
+   if (!copy)
+   {
+      return 0;
+   }
+   memcpy(copy, key, size);
+   return installKey(ctx, copy);
+}
+#endif
 
 static int loadAuthorities(SSL_CTX* ctx, const char* pem)
 {
@@ -508,11 +564,11 @@ static int loadAuthorities(SSL_CTX* ctx, const char* pem)
 #endif
    oldSize = ctx->authorities ? strlen(ctx->authorities) : 0;
    newSize = strlen(pem);
-   if (newSize > SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT)
+   if (newSize > SHARKSSL_OSSL_TLS_CA_INPUT_LIMIT)
    {
       return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
    }
-   if (!certificates(pem, 0, NULL, NULL, NULL, NULL))
+   if (!certificates(pem, 0, SHARKSSL_OSSL_TLS_CA_INPUT_COUNT, NULL, NULL, NULL, NULL))
    {
       return 0;
    }
@@ -544,7 +600,7 @@ static int loadAuthorities(SSL_CTX* ctx, const char* pem)
       return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, ERR_R_MALLOC_FAILURE);
    }
    SharkSslCertStore_constructor(store);
-   if (!certificates(replacement, 0, store, NULL, NULL, NULL))
+   if (!certificates(replacement, 0, SHARKSSL_OSSL_TLS_CA_COUNT, store, NULL, NULL, NULL))
    {
       goto failed;
    }
@@ -561,6 +617,10 @@ static int loadAuthorities(SSL_CTX* ctx, const char* pem)
    freeText(ctx->authorities);
    ctx->store = store;
    ctx->authorities = replacement;
+#if SHARKSSL_OSSL_ENABLE_POSIX_THREADS && SHARKSSL_OSSL_ENABLE_COMPAT11
+   sk_X509_OBJECT_pop_free(ctx->storeObjects, X509_OBJECT_free);
+   ctx->storeObjects = NULL;
+#endif
    return 1;
 
 failed:
@@ -575,7 +635,7 @@ int SSL_CTX_check_private_key(const SSL_CTX* ctx)
       SHARKSSL_OSSL_FAIL(ERR_LIB_SSL, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
 }
 
-int SharkSslOsslTls_loadPem(SSL_CTX* ctx, const char* pem, SharkSslOsslPemType type)
+static int loadPemLocked(SSL_CTX* ctx, const char* pem, SharkSslOsslPemType type)
 {
    switch (type)
    {
@@ -590,12 +650,22 @@ int SharkSslOsslTls_loadPem(SSL_CTX* ctx, const char* pem, SharkSslOsslPemType t
    return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
 }
 
+int SharkSslOsslTls_loadPem(SSL_CTX* ctx, const char* pem, SharkSslOsslPemType type)
+{
+   if (!ctx)
+      return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, ERR_R_PASSED_NULL_PARAMETER);
+   SharkSslOsslTls_lock(ctx);
+   int result = loadPemLocked(ctx, pem, type);
+   SharkSslOsslTls_unlock(ctx);
+   return result;
+}
+
 static int loadBuffer(SSL_CTX* ctx, const void* pem, size_t size, SharkSslOsslPemType type)
 {
    char* text;
    int result;
-   if (!ctx || !pem || !size || size > SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT ||
-       ctx->connections || memchr(pem, 0, size))
+   if (!ctx || !pem || !size || size > (type == SharkSslOsslPem_Authorities ?
+       SHARKSSL_OSSL_TLS_CA_INPUT_LIMIT : SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT) || memchr(pem, 0, size))
    {
       return SHARKSSL_OSSL_FAIL(ERR_LIB_PEM, SHARKSSL_OSSL_R_INVALID_ARGUMENT);
    }

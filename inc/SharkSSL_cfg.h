@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSSL_cfg.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSSL_cfg.h 7097 2026-12-04 20:38:00Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -206,6 +206,14 @@
  */
 #ifndef SHARKSSL_USE_AES_192
 #define SHARKSSL_USE_AES_192                             0
+#endif
+
+/**
+ * Build the native AES-CMAC primitive used by the PSA provider and the
+ * OpenSSL CMAC adapter. Set to 0 to omit CMAC on smaller native targets.
+ */
+#ifndef SHARKSSL_ENABLE_AES_CMAC
+#define SHARKSSL_ENABLE_AES_CMAC                         (SHARKSSL_USE_AES_128 || SHARKSSL_USE_AES_256)
 #endif
 
 /**
@@ -662,6 +670,19 @@
 #endif
 
 /**
+ * Select 1 to let applications derive keying material from a completed TLS
+ * connection with SharkSslCon_exportKeyingMaterial. Native TLS 1.2 negotiates
+ * the extended master secret (RFC 7627) and exports only when it was negotiated.
+ * TLS 1.2-capable native builds reserve 112 bytes per connection for the secret
+ * and Hello randoms. TLS 1.3-only builds reserve 32 bytes, or 48 with SHA-384.
+ * The default omits this storage and the exporter. The PSA consumer and
+ * TSIP-protected handshakes report the exporter as unavailable.
+ */
+#ifndef SHARKSSL_ENABLE_EXPORTER
+#define SHARKSSL_ENABLE_EXPORTER                         0
+#endif
+
+/**
  * Select 1 to enable CLIENT side TLS
  */
 #ifndef SHARKSSL_SSL_CLIENT_CODE
@@ -878,10 +899,35 @@
 #define SHARKSSL_ENABLE_CERT_VERIFY_HOOK                 0
 #endif
 
+/**
+ * Retain the complete certificate encoding for applications that fingerprint
+ * peer certificates or export them as DER. This costs one copy per certificate.
+ */
+#ifndef SHARKSSL_ENABLE_CERT_DER
+#define SHARKSSL_ENABLE_CERT_DER                         0
+#endif
+
+/**
+ * Deliver protocol records to a diagnostic consumer before encryption and
+ * after authentication. Application data is excluded.
+ */
+#ifndef SHARKSSL_ENABLE_PROTOCOL_MESSAGE_HOOK
+#define SHARKSSL_ENABLE_PROTOCOL_MESSAGE_HOOK            0
+#endif
+
 /** Retain the encoded subject Name in peer certificate information so
  * applications can inspect all common names and their ASN.1 string types. */
 #ifndef SHARKSSL_ENABLE_CERT_COMMON_NAMES
 #define SHARKSSL_ENABLE_CERT_COMMON_NAMES                0
+#endif
+
+/**
+ * Retain the DER subject, issuer and extension list in peer certificate
+ * information for X.509 inspection. Set this in the shared build
+ * configuration for SharkSSL, the OpenSSL adapter and its callers.
+ */
+#ifndef SHARKSSL_ENABLE_CERT_X509_METADATA
+#define SHARKSSL_ENABLE_CERT_X509_METADATA               0
 #endif
 
 /** Retain the original DER SubjectPublicKeyInfo in cloned peer leaf
@@ -914,10 +960,18 @@
 
 /**
  * Select 1 to enable #SharkSslCertInfo_parseCert for local DER certificates.
- * Requires RSA or ECDSA and certificate parsing for TLS, CSR signing, or tools.
+ * Requires certificate parsing for TLS, CSR signing, tools, or offline signer chains.
  */
 #ifndef SHARKSSL_ENABLE_CERTINFO_PARSE_API
 #define SHARKSSL_ENABLE_CERTINFO_PARSE_API               0
+#endif
+
+/**
+ * Select 1 to verify an offline signer's certificate path against local roots.
+ * Compile src/plugins/SharkSslCSR.c with the library. CSR signing is optional.
+ */
+#ifndef SHARKSSL_ENABLE_SIGNER_CHAIN
+#define SHARKSSL_ENABLE_SIGNER_CHAIN                     0
 #endif
 
 /**
@@ -930,11 +984,12 @@
 #endif
 
 /**
- * Select 1 to expose parsed KeyUsage and ExtendedKeyUsage information;
+ * Select 1 to expose parsed KeyUsage and ExtendedKeyUsage information.
+ * The offline signer-chain verifier enables and requires this information.
  * TLS 1.3 always parses KeyUsage to enforce certificate signing policy.
  */
 #ifndef SHARKSSL_ENABLE_CERT_KEYUSAGE
-#define SHARKSSL_ENABLE_CERT_KEYUSAGE                    0
+#define SHARKSSL_ENABLE_CERT_KEYUSAGE                    SHARKSSL_ENABLE_SIGNER_CHAIN
 #endif
 
 /**
@@ -1559,17 +1614,38 @@
 /* Shared X.509 types and processing are also needed in an ML-DSA-only build. */
 #define SHARKSSL_HAS_X509 (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA || SHARKSSL_ENABLE_MLDSA_CERT)
 
+/* GCC or Clang for an A-profile core with Thumb-2 (ARMv7-A, or ARMv8-A in
+ * AArch32 state), little-endian. These cores have the DSP instructions and
+ * run the Cortex-M4 assembly unchanged; the assembly checks below accept
+ * them. The C may be compiled in Thumb (-mthumb) or Arm state (-marm): the
+ * assembly files select Thumb themselves, and calls between the states
+ * interwork (BLX, BX). IAR: --cpu Cortex-A... in AArch32 state, the C
+ * compiled with --thumb or --arm. */
+#if (defined(__GNUC__) && (!defined(__ICCARM__)) && defined(__ARM_ARCH_ISA_THUMB) && (__ARM_ARCH_ISA_THUMB == 2) && defined(__ARM_ARCH_PROFILE) && (__ARM_ARCH_PROFILE == 'A') && defined(__ARM_FEATURE_DSP) && (!defined(__aarch64__)) && (!defined(__ARMEB__)))
+#define SHARKSSL_ARM_A_THUMB2_DSP 1
+#elif ((defined(__IAR_SYSTEMS_ASM__) || defined(__ICCARM__)) && defined(__ARM_ARCH_PROFILE) && (__ARM_ARCH_PROFILE == 'A') && defined(__ARM_FEATURE_DSP) && (!defined(__aarch64__)) && defined(__LITTLE_ENDIAN__) && __LITTLE_ENDIAN__)
+#define SHARKSSL_ARM_A_THUMB2_DSP 1
+#else
+#define SHARKSSL_ARM_A_THUMB2_DSP 0
+#endif
+
 /**
- * The constant-time bitsliced AES on AArch64 Advanced SIMD (NEON)
- * registers, eight blocks per call: CTR, CBC decryption and the software
- * AES-GCM use it for three or more blocks. The software AES-GCM also
- * takes a NEON GHASH (PMULL.8B, four blocks per reduction). It is C with
- * arm_neon.h intrinsics in SharkSslCrypto.c, so no assembler file is
- * needed, and it serves the cores without the AES instructions
- * (Cortex-A53, A72, ...); a context that uses AES-CE through
- * SHARKSSL_OPTIMIZED_AES_ASM or SHARKSSL_OPTIMIZED_GCM_ASM does not reach it. Defaults to 1 when the
+ * The constant-time bitsliced AES on Advanced SIMD (NEON) registers,
+ * AArch64 or AArch32, eight blocks per call: CTR, CBC decryption and the
+ * software AES-GCM use it for three or more blocks. The software AES-GCM
+ * also takes a NEON GHASH (PMULL.8B or VMULL.P8, four blocks per
+ * reduction), unless SHARKSSL_AES_GCM_CT_M4_ASM selects the Cortex-M one
+ * (AArch32; slower than the NEON GHASH). It is C with arm_neon.h
+ * intrinsics in SharkSslCrypto.c, so no assembler file is needed, and it
+ * serves the cores without the AES instructions (Cortex-A7, A9, A53, A72,
+ * ...); a context that uses AES-CE through SHARKSSL_OPTIMIZED_AES_ASM or
+ * SHARKSSL_OPTIMIZED_GCM_ASM does not reach it. Defaults to 1 when the
  * compiler targets little-endian AArch64 with Advanced SIMD, with IAR only
- * when SHARKSSL_ARM64_IAR_HAS_ASIMD is 1; set 0 for the portable C.
+ * when SHARKSSL_ARM64_IAR_HAS_ASIMD is 1, and when GCC or Clang target
+ * little-endian AArch32 with Advanced SIMD (-mfpu=neon, -march=armv7-a+simd,
+ * __ARM_NEON). IAR enables NEON for every --cpu Cortex-A..., also for cores
+ * built without it, so on AArch32 IAR needs SHARKSSL_AES_CT_NEON=1. Set 0
+ * for the portable C.
  */
 #ifndef SHARKSSL_AES_CT_NEON
 #if (defined(__aarch64__) && defined(__ARM_NEON) && (!defined(__AARCH64EB__)))
@@ -1583,8 +1659,79 @@
 #else
 #define SHARKSSL_AES_CT_NEON                             1
 #endif
+#elif (defined(__GNUC__) && (!defined(__ICCARM__)) && defined(__arm__) && defined(__ARM_NEON) && defined(__ARMEL__))
+/* GCC or Clang, AArch32 with Advanced SIMD */
+#define SHARKSSL_AES_CT_NEON                             1
 #else
 #define SHARKSSL_AES_CT_NEON                             0
+#endif
+#endif
+
+/**
+ * ChaCha20 on Advanced SIMD (NEON), four blocks at a time, for
+ * SHARKSSL_OPTIMIZED_CHACHA_ASM on Cortex-A in AArch32 state:
+ * SharkSslChaCha_ARM32 of src/crypto/ARM32_GCC or ARM32_IAR runs the
+ * groups of 256 bytes, the integer code of SharkSslCrypto_M3 (then named
+ * sharkssl_arm32_chacha_int) the rest. GCC or Clang on Linux: on by
+ * default, NEON is probed at run time, so the C needs no -mfpu=neon. IAR:
+ * set 1 only if every processor that runs the image has NEON.
+ */
+#ifndef SHARKSSL_ARM32_CHACHA_NEON
+#if (SHARKSSL_ARM_A_THUMB2_DSP && defined(__GNUC__) && (!defined(__ICCARM__)) && defined(__linux__))
+#define SHARKSSL_ARM32_CHACHA_NEON                       1
+#else
+#define SHARKSSL_ARM32_CHACHA_NEON                       0
+#endif
+#endif
+
+/**
+ * Poly1305 on Advanced SIMD (NEON), four blocks at a time, for
+ * SHARKSSL_OPTIMIZED_POLY1305_ASM on Cortex-A in AArch32 state:
+ * SharkSslPoly1305_ARM32 of src/crypto/ARM32_GCC or ARM32_IAR runs the
+ * groups of 64 bytes of an input of 128 bytes or more, the integer code of
+ * SharkSslCrypto_M3 (then named sharkssl_arm32_poly1305_int) the rest.
+ * Defaults as for SHARKSSL_ARM32_CHACHA_NEON.
+ */
+#ifndef SHARKSSL_ARM32_POLY1305_NEON
+#if (SHARKSSL_ARM_A_THUMB2_DSP && defined(__GNUC__) && (!defined(__ICCARM__)) && defined(__linux__))
+#define SHARKSSL_ARM32_POLY1305_NEON                     1
+#else
+#define SHARKSSL_ARM32_POLY1305_NEON                     0
+#endif
+#endif
+
+/**
+ * SHA-384 and SHA-512 on Advanced SIMD (NEON), for
+ * SHARKSSL_OPTIMIZED_SHA384_ASM on Cortex-A in AArch32 state:
+ * SharkSslSha512_ARM32 of src/crypto/ARM32_GCC or ARM32_IAR; without NEON
+ * the integer code of SharkSslCrypto_M3 (then named
+ * sharkssl_arm32_sha512_int) runs. Defaults as for
+ * SHARKSSL_ARM32_CHACHA_NEON.
+ */
+#ifndef SHARKSSL_ARM32_SHA512_NEON
+#if (SHARKSSL_ARM_A_THUMB2_DSP && defined(__GNUC__) && (!defined(__ICCARM__)) && defined(__linux__))
+#define SHARKSSL_ARM32_SHA512_NEON                       1
+#else
+#define SHARKSSL_ARM32_SHA512_NEON                       0
+#endif
+#endif
+
+/**
+ * Post-quantum kernels on Advanced SIMD (NEON), for SHARKSSL_MLKEM_M4_ASM
+ * and SHARKSSL_MLDSA_M4_ASM on Cortex-A in AArch32 state, from
+ * src/crypto/ARM32_GCC or ARM32_IAR: with SHARKSSL_MLKEM_M4_ASM,
+ * SharkSslKeccak_ARM32 runs SHA-3 and SHAKE for ML-KEM and ML-DSA (the
+ * ML-DSA matrix sampler then keeps native lanes instead of bit planes) and
+ * SharkSslMLKEM_ARM32 the ML-KEM transforms and products; with
+ * SHARKSSL_MLDSA_M4_ASM, SharkSslMLDSA_ARM32 the ML-DSA transforms.
+ * Without NEON the M4 code (SharkSslKeccak_M4, SharkSslMLKEM_M4,
+ * SharkSslMLDSA_M4) runs. Defaults as for SHARKSSL_ARM32_CHACHA_NEON.
+ */
+#ifndef SHARKSSL_ARM32_PQC_NEON
+#if (SHARKSSL_ARM_A_THUMB2_DSP && defined(__GNUC__) && (!defined(__ICCARM__)) && defined(__linux__))
+#define SHARKSSL_ARM32_PQC_NEON                       1
+#else
+#define SHARKSSL_ARM32_PQC_NEON                       0
 #endif
 #endif
 
@@ -1644,6 +1791,9 @@
 #define SHARKSSL_ENABLE_SESSION_CACHE                    0
 #endif  /* SHARKSSL_PQC_ONLY */
 
+#if (SHARKSSL_ENABLE_SIGNER_CHAIN && ((!SHARKSSL_ENABLE_CERT_KEYUSAGE) || (!(SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA))))
+#error SHARKSSL_ENABLE_SIGNER_CHAIN requires certificate KeyUsage and RSA or ECDSA
+#endif
 #if ((SHARKSSL_ENABLE_PQC != 0) && (SHARKSSL_ENABLE_PQC != 1))
 #error SHARKSSL_ENABLE_PQC must be 0 or 1
 #endif
@@ -1673,11 +1823,11 @@
 #endif
 #if SHARKSSL_MLDSA_M4_ASM
 #if (defined(__ICCARM__) || defined(__IAR_SYSTEMS_ASM__))
-#if ((!defined(__ARM_PROFILE_M__)) || (__CORE__ != __ARM7EM__) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN) || (SHARKSSL_MLDSA_M4_ASM != 1))
-#error SHARKSSL_MLDSA_M4_ASM requires little-endian Cortex-M4/M7 and a value of 0 or 1
+#if ((((!defined(__ARM_PROFILE_M__)) || (__CORE__ != __ARM7EM__)) && (!SHARKSSL_ARM_A_THUMB2_DSP)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN) || (SHARKSSL_MLDSA_M4_ASM != 1))
+#error SHARKSSL_MLDSA_M4_ASM requires little-endian Cortex-M4/M7 or Cortex-A, and a value of 0 or 1
 #endif
-#elif ((!defined(__ARM_ARCH_7EM__)) || (!defined(__thumb__)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN) || (SHARKSSL_MLDSA_M4_ASM != 1))
-#error SHARKSSL_MLDSA_M4_ASM requires little-endian Cortex-M4/M7 and a value of 0 or 1
+#elif (((!defined(__ARM_ARCH_7EM__)) && (!SHARKSSL_ARM_A_THUMB2_DSP)) || ((!defined(__thumb__)) && (!SHARKSSL_ARM_A_THUMB2_DSP)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN) || (SHARKSSL_MLDSA_M4_ASM != 1))
+#error SHARKSSL_MLDSA_M4_ASM requires little-endian Cortex-M4/M7 or Thumb-2 Cortex-A, and a value of 0 or 1
 #endif
 #endif
 #if (SHARKSSL_MLDSA_P4_PIE && ((__riscv_xlen != 32) || (__riscv_xespv < 2001000) || defined(__riscv_abi_rve) || (SHARKSSL_MLDSA_P4_PIE != 1)))
@@ -1896,11 +2046,11 @@
 #if SHARKSSL_AES_CT_KEY_ASM
 /* An instruction-set check: ARMv7E-M or ARMv8-M Mainline, with or without DSP. */
 #if (defined(__ICCARM__) || defined(__IAR_SYSTEMS_ASM__))
-#if ((!defined(__ARM_PROFILE_M__)) || ((__CORE__ != __ARM7EM__) && (__CORE__ != __ARM8M_MAINLINE__) && (__CORE__ != __ARM8EM_MAINLINE__)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN))
-#error SHARKSSL_AES_CT_KEY_ASM requires little-endian Cortex-M4/M7/M33/M85 and GCC Thumb or IAR
+#if ((((!defined(__ARM_PROFILE_M__)) || ((__CORE__ != __ARM7EM__) && (__CORE__ != __ARM8M_MAINLINE__) && (__CORE__ != __ARM8EM_MAINLINE__))) && (!SHARKSSL_ARM_A_THUMB2_DSP)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN))
+#error SHARKSSL_AES_CT_KEY_ASM requires little-endian Cortex-M4/M7/M33/M85 or Cortex-A, and GCC or IAR (Thumb on Cortex-M)
 #endif
-#elif (((!defined(__ARM_ARCH_7EM__)) && (!defined(__ARM_ARCH_8M_MAIN__)) && (!defined(__ARM_ARCH_8_1M_MAIN__))) || (!defined(__GNUC__)) || (!defined(__thumb__)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN))
-#error SHARKSSL_AES_CT_KEY_ASM requires little-endian Cortex-M4/M7/M33/M85 and GCC Thumb or IAR
+#elif (((!defined(__ARM_ARCH_7EM__)) && (!defined(__ARM_ARCH_8M_MAIN__)) && (!defined(__ARM_ARCH_8_1M_MAIN__)) && (!SHARKSSL_ARM_A_THUMB2_DSP)) || (!defined(__GNUC__)) || ((!defined(__thumb__)) && (!SHARKSSL_ARM_A_THUMB2_DSP)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN))
+#error SHARKSSL_AES_CT_KEY_ASM requires little-endian Cortex-M4/M7/M33/M85 or Cortex-A, and GCC or IAR (Thumb on Cortex-M)
 #endif
 #endif
 #if SHARKSSL_AES_GCM_CT_M4_ASM
@@ -1911,11 +2061,11 @@
  * This is an instruction-set check, not a requirement to enable BTI at run time.
  */
 #if (defined(__ICCARM__) || defined(__IAR_SYSTEMS_ASM__))
-#if ((!defined(__ARM_PROFILE_M__)) || ((__CORE__ != __ARM7EM__) && ((__CORE__ != __ARM8EM_MAINLINE__) || (!defined(__ARM_FEATURE_BTI)))) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN))
-#error SHARKSSL_AES_GCM_CT_M4_ASM requires little-endian Cortex-M4/M7/M85 and GCC Thumb or IAR
+#if ((((!defined(__ARM_PROFILE_M__)) || ((__CORE__ != __ARM7EM__) && ((__CORE__ != __ARM8EM_MAINLINE__) || (!defined(__ARM_FEATURE_BTI))))) && (!SHARKSSL_ARM_A_THUMB2_DSP)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN))
+#error SHARKSSL_AES_GCM_CT_M4_ASM requires little-endian Cortex-M4/M7/M85 or Cortex-A, and GCC or IAR (Thumb on Cortex-M)
 #endif
-#elif (((!defined(__ARM_ARCH_7EM__)) && (((!defined(__ARM_ARCH_8M_MAIN__)) && (!defined(__ARM_ARCH_8_1M_MAIN__))) || (!defined(__ARM_FEATURE_BTI)))) || (!defined(__GNUC__)) || (!defined(__thumb__)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN))
-#error SHARKSSL_AES_GCM_CT_M4_ASM requires little-endian Cortex-M4/M7/M85 and GCC Thumb or IAR
+#elif (((!defined(__ARM_ARCH_7EM__)) && (((!defined(__ARM_ARCH_8M_MAIN__)) && (!defined(__ARM_ARCH_8_1M_MAIN__))) || (!defined(__ARM_FEATURE_BTI))) && (!SHARKSSL_ARM_A_THUMB2_DSP)) || (!defined(__GNUC__)) || ((!defined(__thumb__)) && (!SHARKSSL_ARM_A_THUMB2_DSP)) || (BA_BYTE_ORDER != BA_BYTE_ORDER_LITTLE_ENDIAN))
+#error SHARKSSL_AES_GCM_CT_M4_ASM requires little-endian Cortex-M4/M7/M85 or Cortex-A, and GCC or IAR (Thumb on Cortex-M)
 #endif
 #endif
 #if SHARKSSL_AES_GCM_CT_MVE_ASM
@@ -2031,7 +2181,7 @@
 #error SHARKSSL_OPTIMIZED_GCM_VAES_ASM requires SHARKSSL_OPTIMIZED_GCM_ASM
 #endif
 #if ((SHARKSSL_OPTIMIZED_GCM_ASM || SHARKSSL_OPTIMIZED_GCM_VAES_ASM) &&      (SHARKSSL_AES_GCM_CT_M4_ASM || SHARKSSL_AES_GCM_CT_MVE_ASM || SHARKSSL_AES_GCM_CT_RX_EMULU))
-#error The x86/x64 and ARM64 assembler AES-GCM excludes Cortex-M and RX GHASH helpers
+#error The x86/x64, ARM64 and ARMv8-A AArch32 assembler AES-GCM excludes Cortex-M and RX GHASH helpers
 #endif
 #if (SHARKSSL_OPTIMIZED_AES_ASM && SHARKSSL_PSA_CONSUMER_STANDALONE_AES)
 #error SHARKSSL_OPTIMIZED_AES_ASM does not apply to the standalone PSA AES

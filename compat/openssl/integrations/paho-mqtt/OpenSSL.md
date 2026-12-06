@@ -1,32 +1,44 @@
-# OpenSSL settings for Eclipse Paho MQTT C
+# Build the Paho MQTT C publisher {#SharkSslOpenSslIntegrationPaho}
 
-For a hosted Eclipse Paho MQTT C 1.3.14 build with native SharkSSL cryptography,
-include `SharkSslOsslPaho.h` from this directory when compiling the client.
-It selects Paho's hostname verification and ALPN code. Build the adapter with
-the TLS, PEM file and EVP hash components, hosted sockets, default verification
-paths and `SHARKSSL_OSSL_ENABLE_TRACE_STUBS=1`. Seed SharkSSL before starting
-Paho or its worker threads. Supply trust for the broker through the embedded
-CA list or an explicit CA file.
+Use the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL) for the publisher's Makefile,
+Visual Studio project and Zephyr application. From its root directory, fetch
+Paho MQTT C 1.3.14 into the location those builds expect.
 
-The [Zephyr Paho example](https://github.com/RealTimeLogic/SharkSSL/blob/main/compat/openssl/integrations/paho-mqtt/README.md)
-uses PSA/TF-M cryptography, native Zephyr sockets and an embedded trust list.
-It authenticates the broker with that list.
+```sh
+git clone --depth 1 --branch v1.3.14 https://github.com/eclipse-paho/paho.mqtt.c.git compat/openssl/integrations/paho-mqtt/paho.mqtt.c
+```
 
-The Paho session and ex-data lookup shims are function-like macros. Code that
-needs a function pointer can wrap the call in a function with the required
-signature.
+## Linux
 
-| Optional Paho operation | Behavior with the hosted native-cryptography profile |
-| --- | --- |
-| TLS message and state tracing | Both setters discard the callback. Paho can still log its own MQTT operations and TLS errors. |
-| Legacy initialization and locking | Algorithms and error strings are statically available. The obsolete locking callbacks are ignored as in modern OpenSSL. |
-| TLS session reuse | Session lookup returns NULL. Paho's synchronous client completes a fresh TLS handshake and can recover an MQTT 3.1.1 session with `cleansession=0`. |
-| Password callbacks | Set Paho's `privateKeyPassword` to load an encrypted PKCS#8 client key. See the required PEM and PKCS#8 build settings. |
-| Application ex-data and external PSK | Index allocation returns -1, lookup returns NULL, and Paho is compiled with `OPENSSL_NO_PSK`. Use certificate-based authentication. |
+With GCC and GNU Make installed, build from the SharkSSL root.
 
-For secure WebSocket transport, compile Paho's portable SHA-1 and Base64 helpers
-for the HTTP upgrade.
+```sh
+make -C compat/openssl/integrations/paho-mqtt
+```
 
-On hosted systems, set `trustStore` to the CA file for a private broker.
-For client authentication, set `keyStore` to the certificate chain,
-`privateKey` to the key file and `privateKeyPassword` to its password.
+The executable is `build/paho-mqtt` in the Paho integration directory.
+
+## Windows
+
+Install Visual Studio with **Desktop development with C++** and the Windows SDK.
+From a Visual Studio Developer Command Prompt at the SharkSSL root, build the x64 executable.
+
+```bat
+msbuild build\VS\PahoMQTT.vcxproj /m /p:Configuration=Release /p:Platform=x64
+```
+
+The executable is `build\VS\bin\x64\Release\PahoMQTT.exe`.
+
+## Zephyr on the NXP FRDM-RW612
+
+Use an [NXP Zephyr workspace with TF-M](https://github.com/RealTimeLogic/SharkSSL/blob/main/compat/openssl/integrations/paho-mqtt/README.md#zephyr-on-the-nxp-frdm-rw612)
+at release `nxp-v4.4.1.1`. Set `SHARKSSL_DIR` to the absolute path of your
+standalone SharkSSL checkout. From the NXP workspace root, build the application and its secure firmware together.
+
+```sh
+export ZEPHYR_BASE="$PWD/zephyr"
+west build -b frdm_rw612/rw612/ns -d build-paho-rw612 \
+    "$SHARKSSL_DIR/compat/openssl/integrations/paho-mqtt/zephyr"
+```
+
+The combined image is `build-paho-rw612/zephyr/tfm_merged.hex`.
