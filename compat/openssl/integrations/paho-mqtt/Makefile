@@ -59,7 +59,7 @@ $(SHARK_LIB): FORCE | $(OUT)/paho
 	    OSSL_CONFIG=$(INTEGRATION)/PahoConfig.h OSSL_LIB=$(INTEGRATION)/$@ $(INTEGRATION)/$@
 
 $(EXAMPLE): $(OUT)/client.o $(OUT)/HostStartup.o $(PAHO_OBJECTS) $(SHARK_LIB)
-	$(CC) $(LDFLAGS) -o $@ $^ -pthread -ldl -lrt $(LDLIBS)
+	$(CC) $(LDFLAGS) $$(sh ../linux-link-flags.sh $(CC)) -o $@ $^ -pthread -ldl -lrt $(LDLIBS)
 
 -include $(PAHO_OBJECTS:.o=.d) $(OUT)/client.d $(OUT)/HostStartup.d
 endif

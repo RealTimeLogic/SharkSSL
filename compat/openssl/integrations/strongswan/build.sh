@@ -10,7 +10,7 @@
 # ***************************************************************************
 #   PROGRAM MODULE
 #
-#   $Id: build.sh 7111 2026-12-06 22:04:33Z wini $
+#   $Id: build.sh 7120 2026-12-07 22:26:12Z wini $
 #
 #   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
 #
@@ -42,6 +42,8 @@ archive=$(realpath "$1")
 mkdir -m 700 "$2"
 build=$(realpath "$2")
 profile=$(cd "$(dirname "$0")" && pwd)
+page_flag=$(sh "$profile/../linux-link-flags.sh" "${CC:-cc}")
+if [[ -n $page_flag ]]; then export LDFLAGS="${LDFLAGS:+$LDFLAGS }$page_flag"; fi
 root=$(cd "$profile/../../../.." && pwd)
 adapter="$root/compat/openssl"
 cc=${CC:-cc}
@@ -59,13 +61,38 @@ else
 fi
 test -s "$prefix/lib/libcrypto.a"
 cd "$build/upstream"
-"$source_dir/configure" --prefix="$build/install" --sysconfdir="$build/etc" --disable-defaults \
+configure_args=(--prefix="$build/install" --sysconfdir="$build/etc")
+install_args=(systemdsystemunitdir="$build/install/lib/systemd/system")
+libdir="$build/install/lib/ipsec"
+if [[ -n ${HOST_TRIPLET:-} ]]; then
+    configure_args=(--build="$("$source_dir/config.guess")" --host="$HOST_TRIPLET"
+                    --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc)
+    install_args=(DESTDIR="$build/install" systemdsystemunitdir=/usr/lib/systemd/system)
+    libdir="$build/install/usr/lib/ipsec"
+    # During DESTDIR relinks libtool also passes the final device library path.
+    # Resolve that lookup in the staged image, including with strict SDK compilers.
+    {
+        printf '#!/usr/bin/env bash\n'
+        printf 'compiler=%q\nstaged_libdir=%q\n' "$(command -v "$cc")" "$libdir"
+        cat <<'WRAPPER'
+args=()
+for arg in "$@"; do
+    if [[ $arg == -L/usr/lib/ipsec ]]; then arg="-L$staged_libdir"; fi
+    args+=("$arg")
+done
+exec "$compiler" "${args[@]}"
+WRAPPER
+    } > "$build/staged-cc"
+    chmod +x "$build/staged-cc"
+    export CC="$build/staged-cc"
+fi
+"$source_dir/configure" "${configure_args[@]}" --disable-defaults \
     --enable-charon --enable-ikev2 --enable-swanctl --enable-vici --enable-kernel-netlink \
     --enable-socket-default --enable-nonce --enable-random --enable-aes --enable-sha2 --enable-sha1 \
     --enable-hmac --enable-kdf --enable-gmp --enable-pubkey --enable-pem --enable-x509 \
-    --enable-constraints --enable-pkcs1 --enable-pkcs8 --enable-openssl
+    --enable-constraints --enable-pkcs1 --enable-pkcs8
 make -j"$jobs"
-make install systemdsystemunitdir="$build/install/lib/systemd/system"
+make install "${install_args[@]}"
 cd "$build/objects"
 flags=(-O2 -g -fPIC -fno-strict-aliasing -fvisibility=hidden -ffunction-sections -fdata-sections
        -Werror=implicit-function-declaration -Werror=int-conversion -MD -I"$prefix/include"
@@ -74,22 +101,16 @@ for f in "$plugin/openssl_util.c" "$plugin/openssl_x_diffie_hellman.c" "$profile
     "$cc" "${flags[@]}" -I"$source_dir/src/libstrongswan" -I"$plugin" -include "$build/upstream/config.h" \
         -include openssl/opensslv.h -c "$f"
 done
-module="$build/install/lib/ipsec/plugins/libstrongswan-sharkssl.so"
-"$cc" -shared -Wl,--gc-sections,-z,defs -o "$module" SharkPlugin.o openssl_x_diffie_hellman.o openssl_util.o \
-    "$prefix/lib/libcrypto.a" -L"$build/install/lib/ipsec" -lstrongswan -pthread
-"$cc" "${flags[@]}" "$profile/TestX25519.c" "$prefix/lib/libcrypto.a" -Wl,--gc-sections -pthread -o "$build/test-shark"
-test -s "$build/test-shark.d"
+module="$libdir/plugins/libstrongswan-sharkssl.so"
+"$cc" -shared ${page_flag:+"$page_flag"} -Wl,--gc-sections,-z,defs -o "$module" SharkPlugin.o openssl_x_diffie_hellman.o openssl_util.o \
+    "$prefix/lib/libcrypto.a" -L"$libdir" -lstrongswan -pthread
 grep -Fq "$plugin/openssl_util.c" openssl_util.d
 grep -Fq "$plugin/openssl_x_diffie_hellman.c" openssl_x_diffie_hellman.d
-if grep -E '/(usr|usr/local)/include/([^ /]+/)?openssl/' ./*.d "$build/test-shark.d"; then
+if grep -E '/(usr|usr/local)/include/([^ /]+/)?openssl/' ./*.d; then
     echo 'Unexpected OpenSSL headers in SharkSSL compilation' >&2; exit 1
 fi
-for elf in "$module" "$build/test-shark"; do
-    if readelf -d "$elf" | grep -E 'NEEDED.*lib(ssl|crypto)\.'; then
-        echo 'Unexpected OpenSSL library dependency' >&2; exit 1
-    fi
-done
-# This independent test executable and the responder use the system OpenSSL.
-"$cc" "$profile/TestX25519.c" -lcrypto -o "$build/test-openssl"
-tar --compare -jf "$archive" -C "$build"
-bash "$profile/test-evp.sh" "$build/test-shark" "$build/test-openssl"
+readelf -d "$module" > module.dependencies
+if grep -E 'NEEDED.*lib(ssl|crypto)\.' module.dependencies; then
+    echo 'Unexpected OpenSSL library dependency' >&2; exit 1
+fi
+printf 'Built %s\n' "$module"

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslX509.c 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: SharkSslOsslX509.c 7120 2026-12-07 22:26:12Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -354,7 +354,8 @@ X509* SharkSslOsslX509_fromCertInfo(const SharkSslCertInfo* info, int leaf)
    return copy;
 }
 
-#if (SHARKSSL_ENABLE_CERT_DER || SHARKSSL_ENABLE_CERT_SPKI || SHARKSSL_ENABLE_CERT_X509_METADATA)
+#if SHARKSSL_ENABLE_CERT_DER || SHARKSSL_ENABLE_CERT_SPKI || \
+    (SHARKSSL_ENABLE_CERT_X509_METADATA && SHARKSSL_OSSL_ENABLE_COMPAT11)
 static int encodeDER(const U8* der, size_t length, unsigned char** out)
 {
    if (!der || !length || length > INT_MAX)

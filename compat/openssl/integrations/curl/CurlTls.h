@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: CurlTls.h 7089 2026-12-04 02:51:11Z gianluca $
+ *   $Id: CurlTls.h 7120 2026-12-07 22:26:12Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -183,9 +183,6 @@ typedef struct CurlSharkInfoStack CurlSharkStack_X509_INFO;
 /* The optional full-chain diagnostic has no chain to enumerate. */
 typedef struct CurlSharkCertStack CurlSharkStack_X509;
 typedef struct CurlSharkExtensionStack CurlSharkStack_X509_EXTENSION;
-#if !SHARKSSL_ENABLE_CERT_X509_METADATA
-typedef struct CurlSharkObject ASN1_OBJECT;
-#endif
 typedef struct CurlSharkAlg X509_ALGOR;
 typedef struct CurlSharkExtension X509_EXTENSION;
 typedef struct CurlSharkBn BIGNUM;

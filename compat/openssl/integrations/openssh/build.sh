@@ -10,7 +10,7 @@
 # ***************************************************************************
 #   PROGRAM MODULE
 #
-#   $Id: build.sh 7111 2026-12-06 22:04:33Z wini $
+#   $Id: build.sh 7120 2026-12-07 22:26:12Z wini $
 #
 #   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
 #
@@ -42,6 +42,7 @@ archive=$(realpath "$1")
 mkdir -p "$2"
 build=$(realpath "$2")
 profile=$(cd "$(dirname "$0")" && pwd)
+page_flag=$(sh "$profile/../linux-link-flags.sh" "${CC:-cc}")
 root=$(cd "$profile/../../../.." && pwd)
 adapter="$root/compat/openssl"
 stage=$(mktemp -d "$build/openssh-build.XXXXXX")
@@ -60,9 +61,13 @@ mkdir "$stage/client"
 cc=${CC:-cc}
 jobs=${JOBS:-4}
 cd "$stage/client"
+args=()
+if [[ -n ${HOST_TRIPLET:-} ]]; then
+    args+=(--build="$("$source_dir/config.guess")" --host="$HOST_TRIPLET")
+fi
 CPPFLAGS="-I$prefix/include -include SharkSslOsslHostedClient.h" CFLAGS="-O2 -g -ffunction-sections -fdata-sections" \
-    LDFLAGS="-L$prefix/lib -Wl,--gc-sections" LIBS=-pthread \
-    "$source_dir/configure" --without-zlib --without-pam --without-kerberos5 \
+    LDFLAGS="${LDFLAGS:+$LDFLAGS }-L$prefix/lib -Wl,--gc-sections${page_flag:+ $page_flag}" LIBS=-pthread \
+    "$source_dir/configure" "${args[@]}" --without-zlib --without-pam --without-kerberos5 \
     --disable-pkcs11 --disable-security-key --without-libedit --disable-strip
 make -j"$jobs" "CC=$cc -MD -Werror=implicit-function-declaration" ssh sftp
 for program in ssh sftp; do
@@ -80,4 +85,4 @@ grep -Fq "$prefix/include/openssl/rsa.h" ssh-rsa.d
 grep -Fq "$source_dir/ssh-rsa.c" ssh-rsa.d
 tar --compare -zf "$archive" -C "$stage"
 cp ssh sftp "$build/"
-"$build/ssh" -V
+printf 'Built %s and %s\n' "$build/ssh" "$build/sftp"

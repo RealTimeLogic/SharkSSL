@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: ssl.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: ssl.h 7115 2026-12-07 11:27:20Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -55,6 +55,13 @@ typedef struct SharkSslOsslMethod SSL_METHOD;
 typedef struct SharkSslOsslCtx SSL_CTX;
 typedef struct ssl_st SSL;
 typedef struct SharkSslOsslTlsCipher SSL_CIPHER;
+#if SHARKSSL_ENABLE_KEYLOG && (!SHARKSSL_PSA_CONSUMER)
+typedef void (*SSL_CTX_keylog_cb_func)(const SSL*, const char*);
+#define SSL_CTX_set_keylog_callback SharkSslOssl_SSL_CTX_set_keylog_callback
+#define SSL_CTX_get_keylog_callback SharkSslOssl_SSL_CTX_get_keylog_callback
+void SSL_CTX_set_keylog_callback(SSL_CTX* ctx, SSL_CTX_keylog_cb_func callback);
+SSL_CTX_keylog_cb_func SSL_CTX_get_keylog_callback(const SSL_CTX* ctx);
+#endif
 typedef int (*SSL_verify_cb)(int, X509_STORE_CTX*);
 typedef int (*SSL_CTX_alpn_select_cb_func)(SSL*, const unsigned char**,
    unsigned char*, const unsigned char*, unsigned int, void*);

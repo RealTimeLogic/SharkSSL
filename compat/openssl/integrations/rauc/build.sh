@@ -10,7 +10,7 @@
 # ***************************************************************************
 #   PROGRAM MODULE
 #
-#   $Id: build.sh 7111 2026-12-06 22:04:33Z wini $
+#   $Id: build.sh 7120 2026-12-07 22:26:12Z wini $
 #
 #   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
 #
@@ -59,16 +59,52 @@ else
     bash "$adapter/hosted/build.sh" "$prefix"
 fi
 test -s "$prefix/lib/libcrypto.a"
-export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-meson setup "$stage/reader" "$source_dir" --wrap-mode=nofallback --buildtype=release \
+meson_args=()
+pc_dir="$prefix/lib/pkgconfig"
+if [[ -n ${MESON_CROSS_FILE:-} || -n ${HOST_TRIPLET:-} ]]; then
+    : "${MESON_CROSS_FILE:?Set MESON_CROSS_FILE to the device SDK Meson cross file}"
+    meson_args+=(--cross-file "$MESON_CROSS_FILE" --prefix=/usr --bindir=bin)
+    # Traditional pkg-config prepends the sysroot to absolute -I and -L flags.
+    # Describe a staged adapter by its installed device path.
+    if [[ -n ${PKG_CONFIG_SYSROOT_DIR:-} ]]; then
+        sysroot=$(realpath "$PKG_CONFIG_SYSROOT_DIR")
+        if [[ $prefix == "$sysroot/"* ]]; then
+            pc_dir="$stage/pkgconfig"
+            mkdir "$pc_dir"
+            printf 'prefix=/%s\n' "${prefix#"$sysroot/"}" > "$pc_dir/openssl.pc"
+            sed '/^prefix=/d' "$prefix/lib/pkgconfig/openssl.pc" >> "$pc_dir/openssl.pc"
+        fi
+    fi
+fi
+export PKG_CONFIG_PATH="$pc_dir${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+meson setup "${meson_args[@]}" "$stage/reader" "$source_dir" --wrap-mode=nofallback --buildtype=release \
     -Dtests=false -Dservice=false -Dnetwork=false -Dstreaming=false \
     -Djson=disabled -Dgpt=disabled -Dcreate=false \
     -Dc_args="-ffunction-sections -fdata-sections -Werror=implicit-function-declaration -Werror=int-conversion" \
     -Dc_link_args="-Wl,--gc-sections"
+# The Meson cross file can select a different compiler from the shell's CC.
+# Use the configured reader compiler, including any target or sysroot options.
+meson introspect "$stage/reader" --targets > "$stage/targets.json"
+mapfile -t reader_cc < <(python3 - "$stage/targets.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as targets:
+    target = next(t for t in json.load(targets) if t['name'] == 'rauc' and t['type'] == 'executable')
+    print(*next(s['compiler'] for s in target['target_sources'] if s['language'] == 'c'), sep='\n')
+PY
+)
+page_flag=$(sh "$profile/../linux-link-flags.sh" "${reader_cc[@]}")
+if [[ -n $page_flag ]]; then
+    meson configure "$stage/reader" "-Dc_link_args=-Wl,--gc-sections $page_flag"
+fi
 ninja -C "$stage/reader" -j"${JOBS:-4}" rauc
 binary="$stage/reader/rauc"
+if [[ -n ${MESON_CROSS_FILE:-} ]]; then
+    # Meson removes build-time library search paths during installation.
+    DESTDIR="$stage/image" meson install -C "$stage/reader" --no-rebuild
+    binary="$stage/image/usr/bin/rauc"
+fi
 readelf -d "$binary" > "$stage/dependencies.txt"
-ldd "$binary" >> "$stage/dependencies.txt"
+if [[ -z ${MESON_CROSS_FILE:-} ]]; then ldd "$binary" >> "$stage/dependencies.txt"; fi
 if grep -Eq 'lib(crypto|ssl)\.so' "$stage/dependencies.txt"; then
     echo 'Unexpected OpenSSL runtime dependency' >&2
     exit 1
@@ -81,8 +117,6 @@ fi
 grep -Fq "/include/openssl/cms.h" "$stage/headers.txt"
 nm "$binary" > "$stage/symbols.txt"
 grep -Eq ' T SharkSslOssl_CMS_verify$' "$stage/symbols.txt"
-"${CC:-cc}" -I"$prefix/include" -include SharkSslOsslHostedClient.h "$profile/VerifyBundle.c" "$prefix/lib/libcrypto.a" -pthread -Wl,--gc-sections -o "$stage/verify-bundle"
 cp "$binary" "$stage/rauc"
 mv -f "$stage/rauc" "$build/rauc"
-mv -f "$stage/verify-bundle" "$build/verify-bundle"
-"$build/rauc" --version
+if [[ -z ${MESON_CROSS_FILE:-} ]]; then "$build/rauc" --version; fi

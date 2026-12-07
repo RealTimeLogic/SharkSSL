@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslTls.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: SharkSslOsslTls.h 7115 2026-12-07 11:27:20Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -148,6 +148,9 @@ size_t SharkSslOsslTrace_finished(const SSL* ssl, void* out, size_t cap, int sen
 
 struct SharkSslOsslCtx
 {
+#if SHARKSSL_ENABLE_KEYLOG && (!SHARKSSL_PSA_CONSUMER)
+   SSL_CTX_keylog_cb_func keyLog;
+#endif
 #if SHARKSSL_OSSL_ENABLE_EAP || SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
    SharkSslOsslMsgCallback message;
    void* messageArg;

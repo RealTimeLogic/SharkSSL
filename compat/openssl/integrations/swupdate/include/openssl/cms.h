@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: cms.h 7051 2026-12-01 21:43:08Z wini $
+ *   $Id: cms.h 7120 2026-12-07 22:26:12Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -39,5 +39,8 @@
 #if defined(CONFIG_SIGALG_CMS) || defined(CONFIG_SIGALG_ASYM_DEC_CMS)
 #error The SWUpdate raw RSA profile excludes CMS
 #endif
+#include <openssl/types.h>
+#if !SHARKSSL_OSSL_ENABLE_COMPAT11
 typedef struct SharkSslOsslX509Store X509_STORE;
+#endif
 #endif

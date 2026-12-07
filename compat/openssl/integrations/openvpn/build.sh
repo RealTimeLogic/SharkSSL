@@ -10,7 +10,7 @@
 # ***************************************************************************
 #   PROGRAM MODULE
 #
-#   $Id: build.sh 7111 2026-12-06 22:04:33Z wini $
+#   $Id: build.sh 7120 2026-12-07 22:26:12Z wini $
 #
 #   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
 #
@@ -41,6 +41,7 @@ if [[ $# != 2 || ! -x "$1/configure" ]]; then
 fi
 src=$(cd "$1" && pwd)
 profile=$(cd "$(dirname "$0")" && pwd)
+page_flag=$(sh "$profile/../linux-link-flags.sh" "${CC:-cc}")
 root=$(cd "$profile/../../../.." && pwd)
 adapter="$root/compat/openssl"
 mkdir -p "$2"
@@ -63,10 +64,14 @@ else
 fi
 test -s "$prefix/lib/libcrypto.a"
 cd "$stage/package"
+args=()
+if [[ -n ${HOST_TRIPLET:-} ]]; then
+    args+=(--build="$("$src/config.guess")" --host="$HOST_TRIPLET")
+fi
 export OPENSSL_CFLAGS="-I$prefix/include -include SharkSslOsslHostedClient.h"
 export OPENSSL_LIBS="$prefix/lib/libcrypto.a -pthread"
-export LDFLAGS="${LDFLAGS:-} -Wl,--gc-sections"
-"$src/configure" --disable-lzo --disable-lz4 --disable-plugins --disable-dco \
+export LDFLAGS="${LDFLAGS:-} -Wl,--gc-sections${page_flag:+ $page_flag}"
+"$src/configure" "${args[@]}" --disable-lzo --disable-lz4 --disable-plugins --disable-dco \
     --enable-iproute2 --disable-unit-tests --disable-management --enable-small \
     --disable-ofb-cfb --with-openssl-engine=no
 make -C src/compat -j"${JOBS:-4}"
@@ -88,4 +93,4 @@ for module in crypto_openssl ssl_openssl ssl_verify_openssl; do
 done
 cp "$binary" "$stage/openvpn"
 mv -f "$stage/openvpn" "$build/openvpn"
-"$build/openvpn" --version
+printf 'Built %s\n' "$build/openvpn"

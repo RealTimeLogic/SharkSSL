@@ -10,7 +10,7 @@
 # ***************************************************************************
 #   PROGRAM MODULE
 #
-#   $Id: build.sh 7111 2026-12-06 22:04:33Z wini $
+#   $Id: build.sh 7120 2026-12-07 22:26:12Z wini $
 #
 #   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
 #
@@ -40,41 +40,42 @@ if [[ $# != 2 || ! -f "$1/src/crypto/tls_openssl.c" || ! -f "$1/wpa_supplicant/M
     exit 2
 fi
 profile=$(cd "$(dirname "$0")" && pwd)
+page_flag=$(sh "$profile/../linux-link-flags.sh" "${CC:-cc}")
 root=$(cd "$profile/../../../.." && pwd)
 src=$(cd "$1" && pwd)
 mkdir -p "$2"
 build=$(cd "$2" && pwd)
 stage=$(mktemp -d "$build/objects.XXXXXX")
 adapter="$root/compat/openssl"
+native=("$root/src/SharkSSL.c")
+if [[ -f "$root/src/SharkSslCon.c" ]]; then
+    native+=("$root/src"/{SharkSslASN1,SharkSslBigInt,SharkSslCert,SharkSslCipher,SharkSslCon,SharkSslCon_hs,SharkSslCrypto,SharkSslCryptoMLKEM,SharkSslECC,SharkSslEx,SharkSslPublic}.c)
+fi
 flags=(-std=gnu99 -O2 -g -Wall -Wextra -Werror -fno-strict-aliasing -ffunction-sections -fdata-sections
        -pthread -include "$profile/WpaConfig.h" -I"$root/inc" -I"$root/inc/arch/Posix" -I"$root/src"
        -I"$adapter/include" -I"$adapter/src" -I"$profile")
-if [[ "${SANITIZE:-0}" == 1 ]]; then
-    flags+=(-O1 -fsanitize=address,undefined -fno-omit-frame-pointer)
-fi
 (
    cd "$stage"
-   "${CC:-cc}" "${flags[@]}" -c "$root/src"/{SharkSSL,SharkSslASN1,SharkSslBigInt,SharkSslCert,SharkSslCipher,SharkSslCon,SharkSslCon_hs}.c \
-      "$root/src"/{SharkSslCrypto,SharkSslCryptoMLKEM,SharkSslECC,SharkSslEx,SharkSslPublic}.c \
+   "${CC:-cc}" "${flags[@]}" -c "${native[@]}" \
       "$adapter/src"/SharkSslOssl{Bio,BioMem,Err,EvpCipher,EvpHash,EvpKdf,GcmStream,Hash,Params,Pkey,Rand}.c \
       "$adapter/src"/SharkSslOssl{Tls,TlsCredentials,TlsFiles,TlsIo,TlsTrace,X509}.c "$profile"/Wpa{Credentials,Tls,Trace}.c
    "${AR:-ar}" rcs libshark-eap.a ./*.o
 )
 mv -f -- "$stage/libshark-eap.a" "$build/libshark-eap.a"
 cat > "$stage/peer.config" <<'CONFIG'
-CONFIG_DRIVER_NONE=y
+CONFIG_DRIVER_WIRED=y
+CONFIG_CTRL_IFACE=y
 CONFIG_IEEE8021X_EAPOL=y
 CONFIG_EAP_TLS=y
 CONFIG_EAP_TLSV1_3=y
-CONFIG_EAPOL_TEST=y
 CONFIG_TLS=internal
 CONFIG_INTERNAL_LIBTOMMATH=y
 CONFIG
 make -s -j"${JOBS:-4}" -C "$src/wpa_supplicant" -f Makefile -f "$profile/Eap.mk" \
-   CONFIG_FILE="$stage/peer.config" BUILDDIR="$stage/upstream" SHARK_ROOT="$root" \
-   SHARK_PROFILE="$profile" SHARK_BUILD="$build" shark_eapol_test
-if readelf -d "$build/eapol_test" | grep -E 'NEEDED.*lib(ssl|crypto)\.'; then
+   SHARK_PAGE_FLAG="$page_flag" CONFIG_FILE="$stage/peer.config" BUILDDIR="$stage/upstream" SHARK_ROOT="$root" \
+   SHARK_PROFILE="$profile" SHARK_BUILD="$build" shark_supplicant
+if readelf -d "$build/wpa_supplicant" | grep -E 'NEEDED.*lib(ssl|crypto)\.'; then
     echo "Unexpected system TLS or crypto library dependency" >&2
     exit 1
 fi
-sha256sum "$src/src/crypto/tls_openssl.c" "$build/eapol_test"
+printf 'Built %s\n' "$build/wpa_supplicant"

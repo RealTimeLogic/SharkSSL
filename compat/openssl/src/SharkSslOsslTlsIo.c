@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslTlsIo.c 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: SharkSslOsslTlsIo.c 7115 2026-12-07 11:27:20Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -77,6 +77,57 @@ static int validVerify(SharkSsl_Role role, int mode, SSL_verify_cb callback);
 static int checkChain(void* arg, const SharkSslCertInfo* leaf, U8 trustedCA);
 #endif
 
+#if SHARKSSL_ENABLE_KEYLOG && (!SHARKSSL_PSA_CONSUMER)
+void SSL_CTX_set_keylog_callback(SSL_CTX* ctx, SSL_CTX_keylog_cb_func callback)
+{
+   if (ctx)
+   {
+      ctx->keyLog = callback;
+   }
+}
+
+
+SSL_CTX_keylog_cb_func SSL_CTX_get_keylog_callback(const SSL_CTX* ctx)
+{
+   return ctx ? ctx->keyLog : NULL;
+}
+
+
+static char* keyLogHex(char* out, const U8* bytes, size_t count)
+{
+   static const char digits[] = "0123456789abcdef";
+   while (count--)
+   {
+      U8 byte = *bytes++;
+      *out++ = digits[byte >> 4];
+      *out++ = digits[byte & 15];
+   }
+   return out;
+}
+
+
+static void keyLogLine(void* arg, const char* label, const U8* random, const U8* secret, U16 len)
+{
+   SSL* ssl = (SSL*)arg;
+   /* The longest supported label, two spaces, random, and at most a SHA-384 secret. */
+   char line[sizeof("SERVER_HANDSHAKE_TRAFFIC_SECRET  ") + 2 * (SSL3_RANDOM_SIZE + SHARKSSL_SHA384_HASH_LEN)];
+   size_t labelLen = strlen(label);
+   char* out;
+   if (!ssl->ctx->keyLog || labelLen + 3 + 2 * (SSL3_RANDOM_SIZE + len) > sizeof(line))
+   {
+      return;
+   }
+   memcpy(line, label, labelLen);
+   line[labelLen] = ' ';
+   out = keyLogHex(line + labelLen + 1, random, SSL3_RANDOM_SIZE);
+   *out++ = ' ';
+   *keyLogHex(out, secret, len) = 0;
+   ssl->ctx->keyLog(ssl, line);
+   sharkssl_clear(line, sizeof(line));
+}
+#endif
+
+
 static int begin(SSL* ssl)
 {
    if (!ssl)
@@ -106,6 +157,12 @@ static int begin(SSL* ssl)
          return fail(ssl, SSL_ERROR_SSL);
       }
 #endif
+      #if SHARKSSL_ENABLE_KEYLOG && (!SHARKSSL_PSA_CONSUMER)
+      if (ssl->ctx->keyLog)
+      {
+         SharkSslCon_setKeyLogCallback(ssl->native, keyLogLine, ssl);
+      }
+      #endif
 #if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
       if (ssl->requirePostAuth)
          return failReason(ssl, SSL_ERROR_SSL, ERR_R_UNSUPPORTED);

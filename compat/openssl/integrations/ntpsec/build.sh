@@ -10,7 +10,7 @@
 # ***************************************************************************
 #   PROGRAM MODULE
 #
-#   $Id: build.sh 7089 2026-12-04 02:51:11Z gianluca $
+#   $Id: build.sh 7120 2026-12-07 22:26:12Z wini $
 #
 #   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
 #
@@ -41,6 +41,7 @@ if [[ $# -lt 2 ]]; then
     exit 2
 fi
 profile=$(cd "$(dirname "$0")" && pwd)
+page_flag=$(sh "$profile/../linux-link-flags.sh" "${CC:-cc}")
 root=$(cd "$profile/../../../.." && pwd)
 source_dir=$(cd "$1" && pwd)
 mkdir -p "$2"
@@ -56,14 +57,17 @@ fi
 stage=$(mktemp -d "$build/ntpsec-objects.XXXXXX")
 trap 'rm -f -- "$stage"/*.o "$stage/libcrypto.a"; rmdir -- "$stage"' EXIT
 adapter="$root/compat/openssl"
+native=("$root/src/SharkSSL.c")
+if [[ -f "$root/src/SharkSslCon.c" ]]; then
+    native+=("$root/src"/{SharkSslASN1,SharkSslBigInt,SharkSslCert,SharkSslCipher,SharkSslCon,SharkSslCon_hs,SharkSslCrypto,SharkSslCryptoMLKEM,SharkSslECC,SharkSslEx,SharkSslPublic}.c)
+fi
 mkdir -p "$build/pkgconfig"
 (
     cd "$stage"
     "${CC:-cc}" -std=gnu99 -O2 -Wall -Wextra -Werror -fno-strict-aliasing \
         -ffunction-sections -fdata-sections -pthread -include "$profile/NtpsecConfig.h" \
         -I"$root/inc" -I"$root/inc/arch/Posix" -I"$root/src" -I"$adapter/include" -I"$adapter/src" -c \
-        "$root/src"/{SharkSSL,SharkSslASN1,SharkSslBigInt,SharkSslCert,SharkSslCipher,SharkSslCon,SharkSslCon_hs}.c \
-        "$root/src"/{SharkSslCrypto,SharkSslCryptoMLKEM,SharkSslECC,SharkSslEx,SharkSslPublic}.c \
+        "${native[@]}" \
         "$adapter/src"/SharkSslOssl{Bio,BioMem,Err,EvpCipher,EvpHash,EvpKdf,GcmStream,Hash,Params,Rand}.c \
         "$adapter/src"/SharkSslOssl{Tls,TlsCredentials,TlsFiles,TlsIo,X509}.c \
         "$adapter/transport/SharkSslOsslSocket.c" "$profile/NtpsecTls.c"
@@ -76,15 +80,33 @@ ln -sf libcrypto.a "$build/libssl.a"
 # directly. Give both paths the same archive and headers.
 flags="-I\"$profile/include\" -I\"$adapter/include\" -I\"$root/inc\" -I\"$root/inc/arch/Posix\""
 flags+=" -include \"$profile/NtpsecConfig.h\""
+pc_cflags=$flags
+pc_libdir="-L\"$build\" "
+if [[ -n ${HOST_TRIPLET:-} ]]; then
+    # Waf's target flags already carry both absolute build paths. Keep these
+    # out of pkg-config so it can apply the SDK sysroot to other dependencies.
+    pc_cflags=
+    pc_libdir=
+fi
 for lib in ssl crypto; do
-    printf 'Name: lib%s\nDescription: SharkSSL NTS profile\nVersion: 1.1.1\nCflags: %s\nLibs: -L"%s" -l%s -pthread\n' \
-        "$lib" "$flags" "$build" "$lib" > "$build/pkgconfig/lib$lib.pc"
+    printf 'Name: lib%s\nDescription: SharkSSL NTS profile\nVersion: 1.1.1\nCflags: %s\nLibs: %s-l%s -pthread\n' \
+        "$lib" "$pc_cflags" "$pc_libdir" "$lib" > "$build/pkgconfig/lib$lib.pc"
 done
 export PKG_CONFIG_PATH="$build/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-export CFLAGS="$flags -Werror=implicit-function-declaration -Werror=incompatible-pointer-types ${CFLAGS:-}"
-export LDFLAGS="-L\"$build\" ${LDFLAGS:-}"
+target_cflags="$flags -Werror=implicit-function-declaration -Werror=incompatible-pointer-types ${CFLAGS:-}"
+target_ldflags="-L\"$build\" ${LDFLAGS:-}${page_flag:+ $page_flag}"
+waf_args=()
+if [[ -n ${HOST_TRIPLET:-} ]]; then
+    waf_args=(--cross-compiler="${CC:?Set CC to the target compiler}"
+              --cross-cflags="-std=c99 -D_GNU_SOURCE $target_cflags" --cross-ldflags="$target_ldflags")
+    # Waf first builds and runs its parser generator on the build computer.
+    export CC="${HOSTCC:-cc}"
+    unset CFLAGS CPPFLAGS LDFLAGS
+else
+    export CFLAGS="$target_cflags" LDFLAGS="$target_ldflags"
+fi
 cd "$source_dir"
-python3 ./waf configure --disable-doc --out="$build/waf" "$@"
+python3 ./waf configure --disable-doc --out="$build/waf" "${waf_args[@]}" "$@"
 python3 ./waf build_host -j"${JOBS:-4}"
 daemon="$build/waf/main/ntpd/ntpd"
 # Waf does not track the contents of a library supplied through -lssl.
@@ -105,4 +127,4 @@ for name in addr2refid SharkSslOssl_EVP_md5 SharkSslOssl_SSL_connect SharkSslOss
         exit 1
     fi
 done
-"$daemon" --version
+if [[ -z ${HOST_TRIPLET:-} ]]; then "$daemon" --version; fi

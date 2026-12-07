@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSSL_cfg.h 7097 2026-12-04 20:38:00Z gianluca $
+ *   $Id: SharkSSL_cfg.h 7115 2026-12-07 11:27:20Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -667,6 +667,13 @@
  */
 #ifndef SHARKSSL_TLS_1_3_AES_GCM_KEY_UPDATE_THRESHOLD
 #define SHARKSSL_TLS_1_3_AES_GCM_KEY_UPDATE_THRESHOLD    0x00800000UL
+#endif
+
+/** 
+ * Enable per-connection diagnostic callbacks for software TLS session secrets.
+ */
+#ifndef SHARKSSL_ENABLE_KEYLOG
+#define SHARKSSL_ENABLE_KEYLOG                           0
 #endif
 
 /**
