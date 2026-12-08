@@ -1,6 +1,6 @@
 # Build the wpa_supplicant EAP-TLS peer
 
-<!-- $Id: README.md 7120 2026-12-07 22:26:12Z wini $ -->
+<!-- $Id: README.md 7127 2026-12-07 23:56:57Z wini $ -->
 
 Use wpa_supplicant 2.11 to connect a Linux device to a wired 802.1X network. With EAP-TLS, the device verifies the authentication server's certificate and presents its own client certificate. The build selects the wired driver and control interface. Its `include/openssl/` headers connect the upstream TLS backend to SharkSSL.
 

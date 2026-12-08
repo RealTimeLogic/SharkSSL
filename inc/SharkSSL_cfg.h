@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSSL_cfg.h 7115 2026-12-07 11:27:20Z gianluca $
+ *   $Id: SharkSSL_cfg.h 7124 2026-12-07 23:21:07Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -1740,6 +1740,26 @@
 #else
 #define SHARKSSL_ARM32_PQC_NEON                       0
 #endif
+#endif
+
+/**
+ * X25519 on Advanced SIMD (NEON), for SHARKSSL_X25519_ASM on Cortex-A in
+ * AArch32 state: SharkSslX25519_ARM32 and SharkSslX25519_ARM32_Adapter of
+ * src/crypto/ARM32_GCC compute the whole scalar multiplication, two field
+ * elements per instruction; without NEON the Cortex-M4 code
+ * (SharkSslX25519_M4) runs. Sets SHARKSSL_X25519_ASM_HOOK. The same
+ * files are in src/crypto/ARM32_IAR. Defaults as for
+ * SHARKSSL_ARM32_CHACHA_NEON.
+ */
+#ifndef SHARKSSL_ARM32_X25519_NEON
+#if (SHARKSSL_ARM_A_THUMB2_DSP && defined(__GNUC__) && (!defined(__ICCARM__)) && defined(__linux__))
+#define SHARKSSL_ARM32_X25519_NEON                    1
+#else
+#define SHARKSSL_ARM32_X25519_NEON                    0
+#endif
+#endif
+#if (SHARKSSL_ARM32_X25519_NEON && SHARKSSL_X25519_ASM && (!defined(SHARKSSL_X25519_ASM_HOOK)))
+#define SHARKSSL_X25519_ASM_HOOK                      1
 #endif
 
 /**

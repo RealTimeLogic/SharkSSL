@@ -1,6 +1,6 @@
 # Build the RAUC offline bundle reader
 
-<!-- $Id: README.md 7120 2026-12-07 22:26:12Z wini $ -->
+<!-- $Id: README.md 7127 2026-12-07 23:56:57Z wini $ -->
 
 Extract RAUC 1.13. Install a C compiler, binutils, pkg-config, Meson, Ninja,
 GLib and GIO development files (including gio-unix and `gdbus-codegen`), and the SquashFS tools.

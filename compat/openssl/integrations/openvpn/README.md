@@ -1,6 +1,6 @@
 # Build the OpenVPN client
 
-<!-- $Id: README.md 7120 2026-12-07 22:26:12Z wini $ -->
+<!-- $Id: README.md 7127 2026-12-07 23:56:57Z wini $ -->
 
 Extract OpenVPN 2.6.13. Install GCC, GNU Make, binutils, pkg-config,
 iproute2 and the libcap-ng development package.

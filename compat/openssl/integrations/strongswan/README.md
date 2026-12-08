@@ -1,6 +1,6 @@
 # Build the strongSwan X25519 plugin
 
-<!-- $Id: README.md 7120 2026-12-07 22:26:12Z wini $ -->
+<!-- $Id: README.md 7127 2026-12-07 23:56:57Z wini $ -->
 
 Build the SharkSSL X25519 key exchange plugin for strongSwan 5.9.14. The plugin uses strongSwan's upstream X25519 implementation and registers it under the name `sharkssl`. Other strongSwan plugins provide authentication, certificate handling and the remaining IKEv2 algorithms.
 
