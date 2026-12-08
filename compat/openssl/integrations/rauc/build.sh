@@ -35,7 +35,7 @@
 
 set -euo pipefail
 if [[ $# != 2 ]]; then
-    echo "Usage: bash build.sh RAUC_1.13_SOURCE BUILD_DIR" >&2
+    echo "Usage: bash build.sh RAUC_SOURCE BUILD_DIR" >&2
     exit 2
 fi
 source_dir=$(cd "$1" && pwd)
@@ -45,13 +45,6 @@ adapter="$root/compat/openssl"
 mkdir -p "$2"
 build=$(cd "$2" && pwd)
 stage=$(mktemp -d "$build/rauc.XXXXXX")
-(
-    cd "$source_dir"
-    sha256sum --check <<'DIGESTS'
-e6372ee58f73c2370204ee5d80052149b78e96267f71e076957008f3a15660cc  src/signature.c
-64d97a4db019fb942a5cbc9747344ffdb670b106e6a4c24495f978bd87b0d7b1  src/bundle.c
-DIGESTS
-)
 if [[ -n ${SHARKSSL_OSSL_PREFIX:-} ]]; then
     prefix=$(cd "$SHARKSSL_OSSL_PREFIX" && pwd)
 else

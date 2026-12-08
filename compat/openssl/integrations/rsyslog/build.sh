@@ -13,10 +13,6 @@ if [[ ! -f "$shark/build/SharkSSLOpenSSLConfig.h" ]]; then
     echo "Set SHARKSSL_ROOT to the standalone SharkSSL checkout." >&2
     exit 2
 fi
-grep -Fq "PACKAGE_VERSION='8.2412.0'" "$source_dir/configure" || {
-    echo "This profile requires the rsyslog 8.2412.0 release archive." >&2
-    exit 2
-}
 mkdir -p "$2"
 build=$(cd "$2" && pwd)
 jobs=${JOBS:-4}

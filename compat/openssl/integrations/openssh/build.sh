@@ -35,7 +35,7 @@
 
 set -euo pipefail
 if [[ $# != 2 ]]; then
-    echo "Usage: bash build.sh OPENSSH_9.9p2_RELEASE_TAR_GZ BUILD_DIR" >&2
+    echo "Usage: bash build.sh OPENSSH_RELEASE_TAR_GZ BUILD_DIR" >&2
     exit 2
 fi
 archive=$(realpath "$1")
@@ -47,9 +47,9 @@ root=$(cd "$profile/../../../.." && pwd)
 adapter="$root/compat/openssl"
 stage=$(mktemp -d "$build/openssh-build.XXXXXX")
 echo "Build: $stage"
-printf '%s  %s\n' 91aadb603e08cc285eddf965e1199d02585fa94d994d6cae5b41e1721e215673 "$archive" | sha256sum --check
-tar -xzf "$archive" -C "$stage"
-source_dir="$stage/openssh-9.9p2"
+source_dir="$stage/source"
+mkdir "$source_dir"
+tar -xzf "$archive" --strip-components=1 -C "$source_dir"
 if [[ -n ${SHARKSSL_OSSL_PREFIX:-} ]]; then
     prefix=$(cd "$SHARKSSL_OSSL_PREFIX" && pwd)
 else
@@ -83,6 +83,5 @@ if grep -E '/(usr|usr/local)/include/([^ /]+/)?openssl/' ./*.d openbsd-compat/*.
 fi
 grep -Fq "$prefix/include/openssl/rsa.h" ssh-rsa.d
 grep -Fq "$source_dir/ssh-rsa.c" ssh-rsa.d
-tar --compare -zf "$archive" -C "$stage"
 cp ssh sftp "$build/"
 printf 'Built %s and %s\n' "$build/ssh" "$build/sftp"

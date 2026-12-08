@@ -36,7 +36,7 @@
 # Usage: bash build.sh /path/to/openvpn-2.6.13 /path/to/build
 set -euo pipefail
 if [[ $# != 2 || ! -x "$1/configure" ]]; then
-    echo "Usage: bash build.sh OPENVPN_2.6.13_SOURCE BUILD_DIR" >&2
+    echo "Usage: bash build.sh OPENVPN_SOURCE BUILD_DIR" >&2
     exit 2
 fi
 src=$(cd "$1" && pwd)
@@ -48,14 +48,6 @@ mkdir -p "$2"
 build=$(cd "$2" && pwd)
 stage=$(mktemp -d "$build/objects.XXXXXX")
 mkdir "$stage/package"
-(
-    cd "$src/src/openvpn"
-    sha256sum --check <<'DIGESTS'
-838effc2b689ab614bf9990086346227dfa60bcb5175215ba20a97263d65c3fd  crypto_openssl.c
-093cf1a6d713ae5cbcfa955e1deea6ea3c7d8b08cb6225e17b54133527a99665  ssl_openssl.c
-f0c2dadd074af8749bc2498b88a451b69f2c29ec3bcf7d175daba14b30bd81c2  ssl_verify_openssl.c
-DIGESTS
-)
 if [[ -n ${SHARKSSL_OSSL_PREFIX:-} ]]; then
     prefix=$(cd "$SHARKSSL_OSSL_PREFIX" && pwd)
 else

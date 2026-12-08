@@ -9,7 +9,6 @@ integration=$(cd "$(dirname "$0")" && pwd)
 page_flag=$(sh "$integration/../linux-link-flags.sh" "${CC:-cc}")
 shark=$(cd "${SHARKSSL_ROOT:-$integration/../../../..}" && pwd)
 source_dir=$(cd "$1" && pwd)
-grep -Eq 'net-snmp Version: 5[.]9[.]4[[:space:]]*$' "$source_dir/README" || { echo "Expected Net-SNMP 5.9.4." >&2; exit 2; }
 if [[ ! -f "$shark/build/SharkSSLOpenSSLConfig.h" ]]; then
     echo "Set SHARKSSL_ROOT to the standalone SharkSSL checkout." >&2
     exit 2

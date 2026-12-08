@@ -35,7 +35,7 @@
 
 set -euo pipefail
 if [[ $# != 2 ]]; then
-    echo "Usage: bash build.sh STRONGSWAN_5.9.14_TAR_BZ2 NEW_BUILD_DIR" >&2
+    echo "Usage: bash build.sh STRONGSWAN_RELEASE_TAR_BZ2 NEW_BUILD_DIR" >&2
     exit 2
 fi
 archive=$(realpath "$1")
@@ -48,9 +48,9 @@ root=$(cd "$profile/../../../.." && pwd)
 adapter="$root/compat/openssl"
 cc=${CC:-cc}
 jobs=${JOBS:-4}
-printf '%s  %s\n' 728027ddda4cb34c67c4cec97d3ddb8c274edfbabdaeecf7e74693b54fc33678 "$archive" | sha256sum --check
-tar -xjpf "$archive" -C "$build"
-source_dir="$build/strongswan-5.9.14"
+source_dir="$build/source"
+mkdir "$source_dir"
+tar -xjpf "$archive" --strip-components=1 -C "$source_dir"
 plugin="$source_dir/src/libstrongswan/plugins/openssl"
 mkdir "$build"/{upstream,objects}
 if [[ -n ${SHARKSSL_OSSL_PREFIX:-} ]]; then

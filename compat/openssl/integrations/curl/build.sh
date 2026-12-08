@@ -14,10 +14,6 @@ if [[ ! -f "$shark/build/SharkSSLOpenSSLConfig.h" ]]; then
     echo "Set SHARKSSL_ROOT to the standalone SharkSSL checkout." >&2
     exit 2
 fi
-if ! grep -Eq '^#define LIBCURL_VERSION_NUM +0x080c01$' "$source_dir/include/curl/curlver.h"; then
-    echo "This profile targets curl 8.12.1." >&2
-    exit 2
-fi
 mkdir -p "$2"
 build=$(cd "$2" && pwd)
 jobs=${JOBS:-4}

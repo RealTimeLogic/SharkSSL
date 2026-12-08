@@ -2,7 +2,7 @@
 
 <!-- $Id: README.md 7127 2026-12-07 23:56:57Z wini $ -->
 
-Install GCC, GNU Make and binutils. Pass the OpenSSH Portable 9.9p2 release
+Install GCC, GNU Make and binutils. Pass the OpenSSH Portable release
 archive directly to the script and choose a build path without spaces.
 
 ```sh

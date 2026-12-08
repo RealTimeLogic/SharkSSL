@@ -39,7 +39,7 @@ Python applications can use the standard `ssl` module to connect to TLS servers 
 
 ## Build on Linux
 
-Install GCC, GNU Make, binutils, GNU tar and xz. Download the CPython 3.12.9 `.tar.xz` release archive and leave it packed. The script checks the archive, extracts it and builds Python in a new directory.
+Install GCC, GNU Make, binutils, GNU tar and xz. Download the CPython 3.12.9 `.tar.xz` release archive and leave it packed. The script extracts the archive and builds Python in a new directory.
 
 ```sh
 mkdir -p "$HOME/build"

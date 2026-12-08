@@ -37,7 +37,7 @@
 set -euo pipefail
 
 if [[ $# != 2 ]]; then
-    echo "Usage: bash build.sh Python-3.12.9.tar.xz NEW_BUILD_DIRECTORY" >&2
+    echo "Usage: bash build.sh CPYTHON_RELEASE_TAR_XZ NEW_BUILD_DIRECTORY" >&2
     exit 2
 fi
 profile=$(cd "$(dirname "$0")" && pwd)
@@ -45,12 +45,11 @@ page_flag=$(sh "$profile/../linux-link-flags.sh" "${CC:-cc}")
 if [[ -n $page_flag ]]; then export LDFLAGS="${LDFLAGS:+$LDFLAGS }$page_flag"; fi
 archive=$(realpath -- "$1")
 out=$(realpath -m -- "$2")
-digest=7220835d9f90b37c006e9842a8dff4580aaca4318674f947302b8d28f3f81112
-echo "$digest  $archive" | sha256sum --check
 mkdir -- "$out"
 prefix="$out/sharkssl"
 bash "$profile/../../hosted/build.sh" --keylog "$prefix"
-tar -xJf "$archive" -C "$out"
+mkdir "$out/source"
+tar -xJf "$archive" --strip-components=1 -C "$out/source"
 mkdir -p "$out/build/Modules"
 cd "$out/build"
 
@@ -58,15 +57,15 @@ cd "$out/build"
 printf '*disabled*\n_hashlib\n' > Modules/Setup.local
 args=()
 if [[ -n ${HOST_TRIPLET:-} ]]; then
-    : "${BUILD_PYTHON:?Set BUILD_PYTHON to the native CPython 3.12 interpreter}"
-    args+=(--build="$(../Python-3.12.9/config.guess)" --host="$HOST_TRIPLET" --with-build-python="$BUILD_PYTHON")
+    : "${BUILD_PYTHON:?Set BUILD_PYTHON to a native interpreter matching the CPython version being built}"
+    args+=(--build="$(../source/config.guess)" --host="$HOST_TRIPLET" --with-build-python="$BUILD_PYTHON")
     # Native pkg-config could select development libraries from the build computer.
     if [[ -z ${PKG_CONFIG:-} && -z ${PKG_CONFIG_LIBDIR:-} ]]; then
         args+=(--with-pkg-config=no)
     fi
 fi
 CPPFLAGS="${CPPFLAGS:-} -I$prefix/include -include SharkSslOsslHostedClient.h" \
-    ../Python-3.12.9/configure --without-ensurepip --disable-test-modules \
+    ../source/configure --without-ensurepip --disable-test-modules \
     --with-openssl="$prefix" "${args[@]}" > configure.log 2>&1 || { tail -50 configure.log >&2; exit 1; }
 grep -Fx 'MODULE__SSL_STATE=yes' Makefile
 
