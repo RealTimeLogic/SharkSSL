@@ -1,0 +1,4 @@
+interface:
+  display_name: "Use the SharkSSL OpenSSL Adapter"
+  short_description: "Build OpenSSL-style examples and third-party applications"
+  default_prompt: "Use $use-sharkssl-openssl to build a verified in-memory TLS exchange."

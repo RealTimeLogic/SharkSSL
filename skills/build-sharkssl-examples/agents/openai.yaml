@@ -1,0 +1,4 @@
+interface:
+  display_name: "Build SharkSSL Examples"
+  short_description: "Choose and run SharkSSL examples on Linux or Windows"
+  default_prompt: "Use $build-sharkssl-examples to build the local signature example for my host."

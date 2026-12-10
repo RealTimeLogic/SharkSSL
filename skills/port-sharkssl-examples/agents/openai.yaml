@@ -1,0 +1,4 @@
+interface:
+  display_name: "Port SharkSSL Examples"
+  short_description: "Compile a native SharkSSL example for an RTOS board"
+  default_prompt: "Use $port-sharkssl-examples to build CertCheck for my board and TCP/IP stack."

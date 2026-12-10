@@ -23,7 +23,75 @@ To give a device its own identity, use SharkSSL to create a certificate signing 
 
 **An encrypted connection still needs an identity check.** Before sending sensitive data, a client must check certificate trust and the expected server name. Certificate validity checks also require the correct device time and date to be enabled. See the [certificate tutorial](https://realtimelogic.com/articles/Certificate-Management-for-Embedded-Systems) for an introduction, and the management guide for SharkSSL's configuration and trust-checking functions.
 
+## Using AI to Fast-Track Your Learning
+
+SharkSSL is a complex product with many features, and finding the right compile-time flags and other settings can take time. We've included AI skills to help you get an example running sooner. You can use them to build and test the included examples and protocols on your host computer or your embedded device.
+
+After installing an AI coding agent on your computer, open your local copy of SharkSSL and ask the agent to read [AGENTS.md](AGENTS.md). Then tell it which example or protocol you'd like to try and where you want to run it.
+
+The two prompts below show how to build a [SharkMQTT](https://realtimelogic.com/products/sharkmqtt/) client on Zephyr and watch its messages arrive in a browser. Copy either prompt into your agent. You can adapt it for your own development board and RTOS, or ask the agent to build the publisher as a native application for Windows or Linux.
+
+### Use native SharkSSL for a hybrid PQC handshake
+
+Choose this prompt to combine classical elliptic-curve key exchange (ECDHE) with the post-quantum ML-KEM algorithm in one TLS 1.3 handshake. Replace `<west-board>` with the board target you pass to `west build -b`. Your board needs network access, a source of cryptographically secure randomness, and enough memory for the handshake. See [Board-independent prompt](skills/port-sharkssl-examples/references/zephyr-hybrid-mqtt-prompt.md) for details.
+
+> **Note that this prompt requires a broker that supports PQC.**
+
+```text
+Use the SharkSSL skills and native cryptography to build a SharkMQTT publisher
+for Zephyr board <west-board>. Connect anonymously to broker.emqx.io:8883.
+Before every MQTT CONNECT, require TLS 1.3 with hybrid ECDHE + ML-KEM, log
+the negotiated group, and verify the hostname, the chain to EMQX's published
+CA, and the certificate dates against synchronized UTC on that connection.
+
+After an accepted CONNACK, publish the client ID and an increasing sequence
+number every two seconds to sharkssl/examples/<west-board>/status (QoS 0,
+non-retained). Reconnect and repeat all checks after a disconnect. Give me
+the build and flash commands. Verify five consecutive messages in MQTTX Web.
+Test that an untrusted issuer, a TLS-1.2-only peer, and a classical-only
+TLS 1.3 peer each receive zero MQTT bytes.
+```
+
+### Use the Board's PSA Crypto Service
+
+We used the FRDM-RW612, but you can use any board that provides a PSA API; just make sure to change the prompt instructions below.
+
+Choose this prompt to use the board's Trusted Firmware-M (TF-M) service through the PSA Crypto API. A PSA provider can use software or hardware acceleration. The provider in the NXP (we used nxp-v4.4.1.1) workspace lacks ML-KEM, so this example uses conventional TLS 1.3 key exchange, not hybrid PQC. However, the prompt above uses hybrid PQC key exchange using software ciphers.
+
+For this example, prepare the NXP Zephyr workspace, connect the board to Ethernet, and plug the debug USB cable into your computer. See [Workspace setup](compat/openssl/integrations/paho-mqtt/README.md#prepare-the-zephyr-workspace) for details.
+
+```text
+Use the SharkSSL skills to build a SharkMQTT publisher for Zephyr target
+frdm_rw612/rw612/ns using TF-M PSA Crypto. Connect anonymously to
+broker.emqx.io:8883. Before every MQTT CONNECT, require TLS 1.3 and verify
+the hostname, the chain to EMQX's published CA, and the certificate dates
+against synchronized UTC on that connection.
+
+After an accepted CONNACK, publish the client ID and an increasing sequence
+number every two seconds to sharkssl/examples/frdm-rw612/status (QoS 0,
+non-retained). Reconnect and repeat all checks after a disconnect. Give me
+the build and flash commands. Verify five consecutive messages in MQTTX Web.
+Test that an untrusted issuer and a TLS-1.2-only peer receive zero MQTT bytes.
+```
+
+**Additional Details:**
+- [FRDM-RW612 integration guide](skills/port-sharkssl-examples/references/zephyr.md)
+- [Full PSA prompt](skills/port-sharkssl-examples/references/zephyr-mqtt-prompt.md)
+
+### Watch your board publish
+
+1. Flash the generated firmware using the command for your board and open its serial console (or ask the AI agent to do it). Look for a verified TLS 1.3 connection followed by **CONNACK**, the broker's acknowledgment that it accepted the MQTT connection. For the hybrid prompt, also look for the negotiated group, such as `X25519MLKEM768`.
+2. Open [MQTTX Web](https://mqttx.app/web-client) and select **Try public broker**.
+3. Select **New Subscription**, enter the exact topic you gave the publisher, leave the quality of service (**QoS**) at **0**, and select **Confirm**. Match the client ID in the messages to your board's serial console. Look for consecutive sequence numbers arriving about two seconds apart.
+
+TLS authenticates EMQX to the board and encrypts the connection. However, anyone can subscribe to the topic or publish to it, and anyone can copy the client ID in a message.
+
+
+> Note that using a public broker, including the [EMQX public broker](https://www.emqx.com/en/mqtt/public-mqtt5-broker), that does not require client authentication can never be trusted, as explained in the tutorial [How Hackers Can Easily Penetrate Your MQTT Solution](https://realtimelogic.com/articles/How-Hackers-Can-Easily-Penetrate-Your-MQTT-Solution)
+
 ## Build the Included Examples
+
+The [example catalog](skills/build-sharkssl-examples/references/examples.md) lists the build target, inputs, and expected result for each program. Developers and AI agents can follow the [host build](skills/build-sharkssl-examples/SKILL.md), [RTOS porting](skills/port-sharkssl-examples/SKILL.md), or [OpenSSL adapter](skills/use-sharkssl-openssl/SKILL.md) skill directly from this checkout.
 
 Use the steps below for the native SharkSSL examples on Linux or Windows. For the complete Paho application on Zephyr, Windows or Linux, follow the [Paho build guide](compat/openssl/integrations/paho-mqtt/README.md), which builds its required components for you.
 
@@ -156,7 +224,7 @@ The **full SharkSSL SDK** adds processor-specific, **assembler-optimized cryptog
 
 SharkSSL supports two families of post-quantum algorithms. **ML-KEM** helps two peers establish a shared secret. **ML-DSA** creates and verifies digital signatures. You can enable the features your product needs.
 
-- **Protect a TLS connection.** Enable `SHARKSSL_ENABLE_PQC` for TLS 1.3 hybrid key exchange. For example, X25519MLKEM768 combines conventional elliptic-curve key exchange with ML-KEM-768. You can allow conventional connections as a fallback or require a hybrid connection.
+- **Protect a TLS connection.** Enable `SHARKSSL_ENABLE_PQC` for TLS 1.3 hybrid PQC key exchange. For example, X25519MLKEM768 combines conventional elliptic-curve key exchange with ML-KEM-768. You can allow conventional connections as a fallback or require a hybrid connection.
 - **Authenticate a TLS peer.** Enable `SHARKSSL_ENABLE_MLDSA_CERT` to verify ML-DSA signatures on certificates and in TLS 1.3 handshakes. Add `SHARKSSL_ENABLE_MLDSA_SIGN` to sign with a native ML-DSA private key. SharkSSL supports ML-DSA-44, ML-DSA-65, and ML-DSA-87.
 - **Verify a firmware update.** With `SHARKSSL_USE_MLDSA` enabled, an updater can read the image in chunks and verify its signature with a trusted public key before accepting it. Only a chunk of the image needs to fit in RAM at a time. This works independently of TLS.
 
