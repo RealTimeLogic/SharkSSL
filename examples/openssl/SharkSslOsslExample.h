@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslExample.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: SharkSslOsslExample.h 7159 2026-12-12 21:38:21Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -35,12 +35,8 @@
 
 //! [example-interfaces]
 /*
- * Shared diagnostic and startup interfaces for the OpenSSL compatibility
- * examples. SharkSslOsslExample.c implements diagnostics; the application
- * supplies startup, with HostStartup.c provided for Windows and Linux.
- *
- * What you learn: keep reporting helpers reusable and platform initialization
- * separate from the TLS exchange. The declarations retain C linkage in C++.
+ * SharkSslOsslExample.c provides the error and output functions.
+ * For TLS, link HostStartup.c or supply your own startup function.
  */
 
 #ifndef SHARKSSL_OSSL_EXAMPLE_H

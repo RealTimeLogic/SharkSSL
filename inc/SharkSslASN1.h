@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslASN1.h 7105 2026-12-06 07:48:19Z gianluca $
+ *   $Id: SharkSslASN1.h 7157 2026-12-12 12:40:24Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2018 - 2026
  *
@@ -74,6 +74,8 @@ extern "C" {
 #define SHARKSSL_ASN1_ALGO_ID_MLDSA65                 0xB0
 #define SHARKSSL_ASN1_ALGO_ID_MLDSA44                 0xC0
 #define SHARKSSL_ASN1_ALGO_ID_MLDSA87                 0xD0
+#define SHARKSSL_ASN1_ALGO_ID_MLDSA44_P256            0xF4  /* signature type F, SHA-256 */
+#define SHARKSSL_ASN1_ALGO_ID_MLDSA65_P256            0xF6  /* signature type F, SHA-512 */
 #define SHARKSSL_ASN1_MIN_INTEGER_TLV_LEN             3
 
 /**
@@ -228,6 +230,12 @@ extern const U8 sharkssl_oid_mgf1[9];
 #if SHARKSSL_ENABLE_EDDSA
 extern const U8 sharkssl_oid_ed25519[3];
 extern const U8 sharkssl_oid_ed448[3];
+#endif
+#if SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT
+extern const U8 sharkssl_oid_mldsa44EcdsaP256Sha256[8];
+#if SHARKSSL_USE_SHA_512
+extern const U8 sharkssl_oid_mldsa65EcdsaP256Sha512[8];
+#endif
 #endif
 
 

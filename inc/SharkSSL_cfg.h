@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSSL_cfg.h 7124 2026-12-07 23:21:07Z gianluca $
+ *   $Id: SharkSSL_cfg.h 7157 2026-12-12 12:40:24Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -141,7 +141,7 @@
 /**
  * Select 1 to keep the ECDHE and ML-KEM secrets of TLS 1.3 hybrid groups in
  * the SharkSSL PSA provider. Requires its hybrid HKDF-Extract extension and
- * a provider build with SHARKSSL_USE_MLKEM=1.
+ * a provider built with the ML-KEM parameter sets used by the TLS groups.
  */
 #ifndef SHARKSSL_PSA_CONSUMER_HYBRID_HANDLES
 #define SHARKSSL_PSA_CONSUMER_HYBRID_HANDLES             0
@@ -382,6 +382,7 @@
 #define SHARKSSL_ENABLE_CLIENT_AUTH                      1
 #endif
 
+#ifndef SHARKSSL_ENABLE_POST_HANDSHAKE_AUTH
 /**
  * Select 1 to enable support for Post Handshake Authentication
  * (RFC 8446 sections 4.2.6 and 4.6.2)
@@ -390,14 +391,22 @@
  * EXPERIMENTAL! Application encrypted data returned by SharkSslCon_encrypt()
  * must be sent before calling SharkSslCon_decrypt() again.
  */
-#ifndef SHARKSSL_ENABLE_POST_HANDSHAKE_AUTH
 #define SHARKSSL_ENABLE_POST_HANDSHAKE_AUTH              0
 #endif
 
-/** Verify ML-DSA-44/65/87 X.509 signatures and TLS 1.3 peer CertificateVerify messages. */
 #ifndef SHARKSSL_ENABLE_MLDSA_CERT
+/** Verify ML-DSA-44/65/87 X.509 signatures and TLS 1.3 peer CertificateVerify messages. */
 #define SHARKSSL_ENABLE_MLDSA_CERT                       0
 #endif  /* SHARKSSL_ENABLE_MLDSA_CERT */
+
+#ifndef SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT
+/**
+ * Verify RFC 10073 ML-DSA-44 + ECDSA P-256 certificate signatures.
+ * Enable SHARKSSL_USE_SHA_512 for ML-DSA-65 + ECDSA P-256 as well.
+ * Requires native ML-DSA certificates, ECDSA, secp256r1 and SHA-256.
+ */
+#define SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT             0
+#endif
 
 /**
  * Enable native ML-DSA-44/65/87 signing, including TLS 1.3 CertificateVerify.
@@ -465,11 +474,34 @@
 #endif
 
 /**
- * Enable native ML-KEM primitives. Consumer builds use the common ML-KEM
- * sizes from the header and perform the operations through PSA instead.
+ * Select the FIPS 203 ML-KEM parameter sets independently. For a 512-only
+ * build, define SHARKSSL_USE_MLKEM512=1. When all three are zero, the PQC
+ * profiles and the legacy SHARKSSL_USE_MLKEM=1 enable 768 and 1024.
  */
-#ifndef SHARKSSL_USE_MLKEM
-#define SHARKSSL_USE_MLKEM                               SHARKSSL_ENABLE_PQC
+#ifndef SHARKSSL_USE_MLKEM512
+#define SHARKSSL_USE_MLKEM512                            0
+#endif
+
+/**
+ * Compile ML-KEM-768. See \ref shark_config_use_mlkem for profile defaults.
+ */
+#ifndef SHARKSSL_USE_MLKEM768
+#define SHARKSSL_USE_MLKEM768                            0
+#endif
+
+/**
+ * Compile ML-KEM-1024. See \ref shark_config_use_mlkem for profile defaults.
+ */
+#ifndef SHARKSSL_USE_MLKEM1024
+#define SHARKSSL_USE_MLKEM1024                           0
+#endif
+
+/**
+ * Enable the IANA SecP256r1MLKEM512 TLS 1.3 group (4585).
+ * Requires SHARKSSL_ENABLE_PQC, SHARKSSL_USE_MLKEM512 and secp256r1.
+ */
+#ifndef SHARKSSL_ENABLE_SECP256R1MLKEM512
+#define SHARKSSL_ENABLE_SECP256R1MLKEM512                0
 #endif
 
 /**
@@ -491,8 +523,8 @@
 #endif
 
 /**
- * Select 1 to use the available assembly kernels for ML-KEM-768 and
- * ML-KEM-1024. Other operations use C. Link the SharkSslMLKEM
+ * Select 1 to use the available polynomial assembly kernels for ML-KEM-512,
+ * ML-KEM-768 and ML-KEM-1024. Link the SharkSslMLKEM
  * assembly file for the target CPU and assembler. Use MVE on Cortex-M85
  * with Helium enabled, or M4 on Cortex-M33 with DSP. The ARM64 entry
  * selects NEON from the target flags. On ESP32-P4, the RISC-V entry uses
@@ -1736,9 +1768,9 @@
  */
 #ifndef SHARKSSL_ARM32_PQC_NEON
 #if (SHARKSSL_ARM_A_THUMB2_DSP && defined(__GNUC__) && (!defined(__ICCARM__)) && defined(__linux__))
-#define SHARKSSL_ARM32_PQC_NEON                       1
+#define SHARKSSL_ARM32_PQC_NEON                          1
 #else
-#define SHARKSSL_ARM32_PQC_NEON                       0
+#define SHARKSSL_ARM32_PQC_NEON                          0
 #endif
 #endif
 
@@ -1753,13 +1785,27 @@
  */
 #ifndef SHARKSSL_ARM32_X25519_NEON
 #if (SHARKSSL_ARM_A_THUMB2_DSP && defined(__GNUC__) && (!defined(__ICCARM__)) && defined(__linux__))
-#define SHARKSSL_ARM32_X25519_NEON                    1
+#define SHARKSSL_ARM32_X25519_NEON                       1
 #else
-#define SHARKSSL_ARM32_X25519_NEON                    0
+#define SHARKSSL_ARM32_X25519_NEON                       0
 #endif
 #endif
 #if (SHARKSSL_ARM32_X25519_NEON && SHARKSSL_X25519_ASM && (!defined(SHARKSSL_X25519_ASM_HOOK)))
-#define SHARKSSL_X25519_ASM_HOOK                      1
+#define SHARKSSL_X25519_ASM_HOOK                         1
+#endif
+
+/**
+ * Montgomery products on Advanced SIMD (NEON), for
+ * SHARKSSL_OPTIMIZED_BIGINT_ASM on Cortex-A in AArch32 state: RSA, DHE and
+ * the other modular exponentiations. SharkSslMonpro_ARM32 and
+ * SharkSslMonpro_ARM32_Adapter of src/crypto/ARM32_GCC take
+ * SharkSslBigInt_monpro for moduli of 16 to 128 words; shorter ones and
+ * processors without NEON run the Cortex-M4 code (SharkSslBigInt_M4). The
+ * same files are in src/crypto/ARM32_IAR. Off by default: on Cortex-A72
+ * and A76 the integer code is as fast or faster for RSA-2048.
+ */
+#ifndef SHARKSSL_ARM32_MONPRO_NEON
+#define SHARKSSL_ARM32_MONPRO_NEON                       0
 #endif
 
 /**
@@ -1778,8 +1824,6 @@
 #define SHARKSSL_ENABLE_PQC                              1
 #undef  SHARKSSL_ENABLE_MLKEM_STANDALONE
 #define SHARKSSL_ENABLE_MLKEM_STANDALONE                 1
-#undef  SHARKSSL_USE_MLKEM
-#define SHARKSSL_USE_MLKEM                               1
 #undef  SHARKSSL_USE_MLDSA
 #define SHARKSSL_USE_MLDSA                               1
 #undef  SHARKSSL_ENABLE_MLDSA_CERT
@@ -1818,6 +1862,27 @@
 #define SHARKSSL_ENABLE_SESSION_CACHE                    0
 #endif  /* SHARKSSL_PQC_ONLY */
 
+/** \cond INTERNAL_MLKEM_DEFAULTS */
+/* Resolve legacy build inputs before deriving the effective ML-KEM setting. */
+#ifndef SHARKSSL_USE_MLKEM
+#define SHARKSSL_USE_MLKEM                               SHARKSSL_ENABLE_PQC
+#endif
+#if ((SHARKSSL_USE_MLKEM || SHARKSSL_PQC_ONLY) && (!(SHARKSSL_USE_MLKEM512 || SHARKSSL_USE_MLKEM768 || SHARKSSL_USE_MLKEM1024)))
+#undef  SHARKSSL_USE_MLKEM768
+#define SHARKSSL_USE_MLKEM768                            1
+#undef  SHARKSSL_USE_MLKEM1024
+#define SHARKSSL_USE_MLKEM1024                           1
+#endif
+
+#undef  SHARKSSL_USE_MLKEM
+/** \endcond */
+
+/**
+ * Indicates whether the build includes any ML-KEM parameter set.
+ * See \ref shark_config_use_mlkem for the legacy build option and its defaults.
+ */
+#define SHARKSSL_USE_MLKEM                               (SHARKSSL_USE_MLKEM512 || SHARKSSL_USE_MLKEM768 || SHARKSSL_USE_MLKEM1024)
+
 #if (SHARKSSL_ENABLE_SIGNER_CHAIN && ((!SHARKSSL_ENABLE_CERT_KEYUSAGE) || (!(SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECDSA))))
 #error SHARKSSL_ENABLE_SIGNER_CHAIN requires certificate KeyUsage and RSA or ECDSA
 #endif
@@ -1830,8 +1895,11 @@
 #if (SHARKSSL_ENABLE_MLKEM_STANDALONE && (!SHARKSSL_ENABLE_PQC))
 #error SHARKSSL_ENABLE_MLKEM_STANDALONE requires SHARKSSL_ENABLE_PQC
 #endif
+#if (SHARKSSL_ENABLE_SECP256R1MLKEM512 && (!(SHARKSSL_ENABLE_PQC && SHARKSSL_USE_MLKEM512 && SHARKSSL_ECC_USE_SECP256R1) || SHARKSSL_PQC_ONLY))
+#error SecP256r1MLKEM512 requires TLS hybrid groups, secp256r1 and ML-KEM-512
+#endif
 #if (SHARKSSL_ENABLE_PQC && (!SHARKSSL_USE_MLKEM))
-#error TLS hybrid groups require SHARKSSL_USE_MLKEM
+#error SHARKSSL_ENABLE_PQC requires at least one ML-KEM parameter set
 #endif
 #if ((SHARKSSL_USE_SHAKE != 0) && (SHARKSSL_USE_SHAKE != 1))
 #error SHARKSSL_USE_SHAKE must be 0 or 1
@@ -1883,6 +1951,12 @@
 #endif
 #if ((SHARKSSL_ENABLE_MLDSA_CERT != 0) && (SHARKSSL_ENABLE_MLDSA_CERT != 1))
 #error SHARKSSL_ENABLE_MLDSA_CERT must be 0 or 1
+#endif
+#if ((SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT != 0) && (SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT != 1))
+#error SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT must be 0 or 1
+#endif
+#if (SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT && ((!SHARKSSL_ENABLE_MLDSA_CERT) || (!SHARKSSL_USE_ECC) || (!SHARKSSL_ENABLE_ECDSA) || (!SHARKSSL_ECC_USE_SECP256R1) || (!SHARKSSL_USE_SHA_256)))
+#error SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT requires native ML-DSA certificates, ECDSA, P-256 and SHA-256
 #endif
 #if ((SHARKSSL_ENABLE_MLDSA_SIGN != 0) && (SHARKSSL_ENABLE_MLDSA_SIGN != 1))
 #error SHARKSSL_ENABLE_MLDSA_SIGN must be 0 or 1

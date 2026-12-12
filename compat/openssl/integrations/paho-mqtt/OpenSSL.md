@@ -1,8 +1,10 @@
 # Build the Paho MQTT C publisher
 
 Use the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL) for the publisher's Makefile,
-Visual Studio project and Zephyr application. From its root directory, fetch
-Paho MQTT C 1.3.14 into the location those builds expect.
+Visual Studio project and Zephyr application. We tested with Eclipse Paho MQTT C 1.3.14.
+
+From the SharkSSL root, clone Paho into the directory shared by all three builds.
+Change the tag after `--branch` to select a different release.
 
 ```sh
 git clone --depth 1 --branch v1.3.14 https://github.com/eclipse-paho/paho.mqtt.c.git compat/openssl/integrations/paho-mqtt/paho.mqtt.c
@@ -29,7 +31,7 @@ With SharkSSL, the Paho publisher used **6.27 MiB less storage** and **5.13 MiB 
 | Stripped publisher | 6,974,584 bytes | 396,568 bytes |
 | Resident RAM after the first QoS 1 acknowledgement | 7,536 KiB | 2,288 KiB |
 
-Both builds used unchanged Paho 1.3.14 sources and linked their TLS backend into the executable. The example initialized the chosen backend's random generator before connecting. Both publishers verified the same broker with the same CA file, and an independent subscriber received the published message. RAM is the median from ten fresh publishers per build, sampled while each connection was still open. [Arm build and measurement settings](../README.md#how-to-read-the-arm-size-and-ram-figures)
+Both builds used unchanged Paho sources and linked their TLS backend into the executable. The example initialized the chosen backend's random generator before connecting. Both publishers verified the same broker with the same CA file, and an independent subscriber received the published message. RAM is the median from ten fresh publishers per build, sampled while each connection was still open. [Arm build and measurement settings](../README.md#how-to-read-the-arm-size-and-ram-figures)
 
 ## Windows
 
@@ -44,7 +46,7 @@ The executable is `build\VS\bin\x64\Release\PahoMQTT.exe`.
 
 ## Zephyr board example
 
-This example builds the publisher for the NXP FRDM-RW612 using Trusted Firmware-M (TF-M). Use NXP's `nxp-v4.4.1.1` Zephyr workspace and set `SHARKSSL_DIR` to the absolute path of your standalone SharkSSL checkout. From the workspace root, build the application and its secure firmware together. [Board setup instructions](https://github.com/RealTimeLogic/SharkSSL/blob/main/compat/openssl/integrations/paho-mqtt/README.md#zephyr-on-the-nxp-frdm-rw612)
+This example builds the publisher for the NXP FRDM-RW612 using Trusted Firmware-M (TF-M). We tested with NXP's `nxp-v4.4.1.1` Zephyr workspace. Set `SHARKSSL_DIR` to the absolute path of your standalone SharkSSL checkout. From the workspace root, build the application and its secure firmware together. [Board setup instructions](https://github.com/RealTimeLogic/SharkSSL/blob/main/compat/openssl/integrations/paho-mqtt/README.md#zephyr-on-the-nxp-frdm-rw612)
 
 ```sh
 export ZEPHYR_BASE="$PWD/zephyr"

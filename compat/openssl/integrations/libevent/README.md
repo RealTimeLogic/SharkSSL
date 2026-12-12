@@ -1,8 +1,8 @@
 # Build the Libevent TLS transport
 
-Use Libevent 2.1.12-stable to add TLS to a socket or filter bufferevent. Build the upstream event core and compile its OpenSSL transport against SharkSSL.
+Use Libevent to add TLS to a socket or filter bufferevent. Build the upstream event core and compile its OpenSSL transport against SharkSSL. We tested with Libevent 2.1.12-stable.
 
-Install CMake, Ninja and a C compiler. From the SharkSSL root, build the hosted adapter in a new directory, then build Libevent with socket support.
+Install CMake, Ninja and a C compiler. Set `src` to your Libevent source directory. From the SharkSSL root, build the hosted adapter in a new directory, then build Libevent with socket support.
 
 ```sh
 src="$HOME/src/libevent-2.1.12-stable"
@@ -40,6 +40,6 @@ page_flag=$(sh "$profile/../linux-link-flags.sh" "${CC:-cc}")
 | Stripped socket client, including Libevent | 6,908,728 bytes | 330,560 bytes |
 | Client RAM while waiting for a TLS reply | 6,888 KiB | 1,936 KiB |
 
-Both clients used the same Libevent 2.1.12-stable event core and socket bufferevent. After verifying the server certificate, each client sent four bytes and received a four-byte reply over TLS 1.3. RAM was sampled after the server received the request and before it sent the reply.
+Both clients used the same Libevent event core and socket bufferevent. After verifying the server certificate, each client sent four bytes and received a four-byte reply over TLS 1.3. RAM was sampled after the server received the request and before it sent the reply.
 
 The table gives stripped file sizes and median RAM from ten fresh runs per build on Debian 13. [Arm build and measurement settings](../README.md#how-to-read-the-arm-size-and-ram-figures)

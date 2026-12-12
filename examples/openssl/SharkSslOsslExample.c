@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslExample.c 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: SharkSslOsslExample.c 7159 2026-12-12 21:38:21Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -35,11 +35,7 @@
 
 //! [example-helpers]
 /*
- * Shared diagnostics for the OpenSSL compatibility examples. This file has
- * no main function; link it with the example program you want to run.
- *
- * What you learn: report the failing operation, drain its thread's error
- * queue, and display binary results without treating them as C strings.
+ * Link this file with each example to report errors and print hex values.
  */
 
 #include "SharkSslOsslExample.h"

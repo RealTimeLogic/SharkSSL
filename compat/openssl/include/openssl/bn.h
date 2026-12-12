@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: bn.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: bn.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -102,6 +102,19 @@ BIGNUM* BN_copy(BIGNUM* out, const BIGNUM* value);
 #define BN_FLG_CONSTTIME 4
 #define BN_num_bytes(n) ((BN_num_bits(n)+7)/8)
 #define BN_is_negative(n) (0) /* This adapter stores unsigned integers. */
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+/* OpenSSL 1.1.1 defines the prime check count as a macro. */
+#define BN_prime_checks_for_size(b) ((b) >= 3747 ? 3 : (b) >= 1345 ? 4 : (b) >= 476 ? 5 : \
+   (b) >= 400 ? 6 : (b) >= 347 ? 7 : (b) >= 308 ? 8 : (b) >= 55 ? 27 : 34)
+#ifdef __cplusplus
+extern "C" {
+#endif
+int BN_rand_range(BIGNUM* out, const BIGNUM* range);
+int BN_generate_prime_ex(BIGNUM* out, int bits, int safe, const BIGNUM* add, const BIGNUM* rem, BN_GENCB* cb);
 #ifdef __cplusplus
 }
 #endif

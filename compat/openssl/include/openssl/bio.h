@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: bio.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: bio.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -147,6 +147,9 @@
 
 #define BIO_should_read(b) BIO_test_flags((b),BIO_FLAGS_READ)
 #define BIO_should_write(b) BIO_test_flags((b),BIO_FLAGS_WRITE)
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#define BIO_should_io_special(b) BIO_test_flags((b),BIO_FLAGS_IO_SPECIAL)
+#endif
 #define BIO_should_retry(b) BIO_test_flags((b),BIO_FLAGS_SHOULD_RETRY)
 #define BIO_set_retry_read(b) BIO_set_flags((b),BIO_FLAGS_READ|BIO_FLAGS_SHOULD_RETRY)
 #define BIO_set_retry_write(b) BIO_set_flags((b),BIO_FLAGS_WRITE|BIO_FLAGS_SHOULD_RETRY)
@@ -169,6 +172,11 @@ extern "C" {
 /* Reference counts are atomic. All other operations on one BIO and method
    setup require caller serialization. Methods must outlive their BIOs. */
 BIO* BIO_new(const BIO_METHOD* method);
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+typedef union bio_addr_st BIO_ADDR;
+BIO_ADDR* BIO_ADDR_new(void);
+void BIO_ADDR_free(BIO_ADDR* addr);
+#endif
 #if SHARKSSL_OSSL_ENABLE_FILE_BIO
 const BIO_METHOD* BIO_s_file(void);
 BIO* BIO_new_file(const char* path, const char* mode);

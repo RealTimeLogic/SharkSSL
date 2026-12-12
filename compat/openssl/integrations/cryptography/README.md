@@ -1,4 +1,4 @@
-# Link the Rust RSA adapter
+# Rust RSA and Python cryptography
 
 <!--
  *     ____             _________                __                _
@@ -12,9 +12,9 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: README.md 7127 2026-12-07 23:56:57Z wini $
+ *   $Id: README.md 7159 2026-12-12 21:38:21Z wini $
  *
- *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
+ *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
  *   This software is copyrighted by and is the sole property of Real
  *   Time Logic LLC.  All rights, title, ownership, or other interests in
@@ -35,54 +35,53 @@
  ****************************************************************************
 -->
 
-Use `SharkSslOsslRustRsa.c` when linking a Rust program that constructs RSA public keys from a modulus and exponent and verifies PKCS#1 v1.5/SHA-256 signatures. It exports the OpenSSL 1.1 binary symbols used by `openssl` 0.10.68 and `openssl-sys` 0.9.104, the versions pinned by Python `cryptography` 44.0.2. The full Python wheel requires additional OpenSSL interfaces.
+Choose the Rust or Python instructions below. Each build script selects the required options for `compat/openssl/SharkSslOpenSSL.c`.
 
-## Build and link on Linux
+## Verify RSA signatures in Rust
 
-Start in the SharkSSL root with GCC, GNU binutils and Cargo available. Build the hosted archive and compile the Rust RSA adapter as a separate object.
+This Linux build creates an RSA public key from its modulus and exponent and verifies PKCS#1 v1.5 signatures with SHA-256. We tested with the Rust packages `openssl` 0.10.68 and `openssl-sys` 0.9.104.
+
+Start Bash in the SharkSSL root with GCC, GNU binutils and Cargo installed. When cross-compiling for 64-bit Arm Linux, [set up the target compiler first](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslIntegrations.html#SharkSslOpenSslRustArm).
 
 ```sh
-sdk=$(pwd -P)
-adapter="$sdk/compat/openssl"
-work=$(mktemp -d)
-export OPENSSL_DIR="$work/sharkssl" OPENSSL_STATIC=1 OPENSSL_NO_VENDOR=1
-bash "$adapter/hosted/build.sh" "$OPENSSL_DIR"
-"${CC:-cc}" -std=gnu11 -fPIC -I"$OPENSSL_DIR/include" -I"$adapter/src" -I"$sdk/src" \
-    -include SharkSslOsslHosted.h -c "$adapter/integrations/cryptography/SharkSslOsslRustRsa.c" \
-    -o "$work/rust-rsa.o"
+# Build a separate static library for the Rust program.
+adapter="$PWD/compat/openssl"
+export OPENSSL_DIR="$(mktemp -d)/sharkssl" OPENSSL_STATIC=1 OPENSSL_NO_VENDOR=1
+bash "$adapter/hosted/build.sh" --rust-rsa "$OPENSSL_DIR"
 ```
 
-In the same shell, change to your Rust binary crate and link the object with the hosted archive. The forced include selects the adapter headers for C code compiled by Cargo.
+In the same shell, change to your Rust application's directory.
 
 ```sh
-page_flag=$(sh "$adapter/integrations/linux-link-flags.sh" "${CC:-cc}")
-link_args=()
-if [[ -n $page_flag ]]; then link_args+=(-C "link-arg=$page_flag"); fi
+# Use the adapter headers for C code built by Cargo.
 export CFLAGS="-I$OPENSSL_DIR/include -include SharkSslOsslHostedClient.h"
-cargo rustc --release -- "${link_args[@]}" -C "link-arg=$work/rust-rsa.o" \
-    -C "link-arg=$OPENSSL_DIR/lib/libcrypto.a"
+page_flag=$(sh "$adapter/integrations/linux-link-flags.sh" "${CC:-cc}")
+args=()
+if [[ -n $page_flag ]]; then args+=(-C "link-arg=$page_flag"); fi
+cargo rustc --release -- "${args[@]}" -C "link-arg=$OPENSSL_DIR/lib/libcrypto.a"
 ```
 
-### Cross-compile for 64-bit Arm Linux
+[Compare storage and RAM for the Rust verifier on 64-bit Arm Linux](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html#SharkSslOpenSslIntegrationSavings).
 
-Set the target compiler and sysroot in the [Linux toolchain guide](../README.md) before building the hosted archive and `rust-rsa.o` above. Install the matching Rust standard library, for example `rustup target add aarch64-unknown-linux-gnu` for a glibc image. In your binary crate, select the same target for Cargo and the C bindings. The final link uses 64 KiB segment alignment.
+## Build the Python package
+
+Use the **full SharkSSL SDK** on x86-64 or 64-bit Arm Linux to generate RSA keys, sign and verify data with ECDSA, or derive a shared secret with ECDH. Python's standard `ssl` module stays unchanged. We tested with `cryptography` 44.0.2.
+
+Install GCC, GNU binutils, Rust with Cargo, and Python with its development headers and `venv`. From the SDK root, pass the path to your `cryptography` source archive (`.tar.gz`) and a new build directory to the script.
 
 ```sh
-export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$CC"
-export CC_aarch64_unknown_linux_gnu="$CC"
-export CFLAGS_aarch64_unknown_linux_gnu="-I$OPENSSL_DIR/include -include SharkSslOsslHostedClient.h"
-page_flag=$(sh "$adapter/integrations/linux-link-flags.sh" "$CC")
-cargo rustc --release --target aarch64-unknown-linux-gnu -- -C "link-arg=$page_flag" \
-    -C "link-arg=$work/rust-rsa.o" -C "link-arg=$OPENSSL_DIR/lib/libcrypto.a"
+# Install in a separate Python environment.
+python3 -m venv python-env
+. python-env/bin/activate
+python -m pip install maturin cffi setuptools
+bash compat/openssl/integrations/cryptography/build-wheel.sh cryptography.tar.gz python-build
+python -m pip install python-build/wheels/*.whl
 ```
 
-## Storage and RAM on 64-bit Arm Linux
+**Choosing keys and algorithms**
 
-| Measurement | OpenSSL 3.5.7 | SharkSSL |
-| --- | ---: | ---: |
-| Stripped Rust RSA verifier | 7,235,088 bytes | 526,688 bytes |
-| Process RAM after verification | 6,032 KiB | 1,856 KiB |
-
-This comparison covers the Rust RSA component of cryptography 44.0.2. Both executables used Rust 1.85.1 with size optimization (`-C opt-level=s`) and the same pinned crates. Each reconstructed a 2,048-bit public key, accepted a valid PKCS#1 v1.5/SHA-256 signature and rejected an altered message and an altered signature. RAM was sampled after those checks while the key was still in scope. The Python wheel is outside this measurement.
-
-The table gives stripped file sizes and median RAM from ten fresh runs per build on Debian 13. [Arm build and measurement settings](../README.md#how-to-read-the-arm-size-and-ram-figures)
+- RSA key generation requires 2,048, 3,072 or 4,096 bits and exponent 65537. For RSA-OAEP, use SHA-1, SHA-256, SHA-384 or SHA-512 for both hash choices.
+- For ECDSA signatures and ECDH key agreement, use P-256 or P-384.
+- Avoid constructing a DSA key from numbers. This can stop the program.
+- Using AES-CCM or checking for AES-OCB3 can raise `InternalError`.
+- Reject embedded NUL bytes in PKCS#12 passwords.

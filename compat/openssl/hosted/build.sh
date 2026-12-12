@@ -10,9 +10,9 @@
 # ***************************************************************************
 #   PROGRAM MODULE
 #
-#   $Id: build.sh 7127 2026-12-07 23:56:57Z wini $
+#   $Id: build.sh 7159 2026-12-12 21:38:21Z wini $
 #
-#   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
+#   COPYRIGHT:  Real Time Logic LLC, 2026
 #
 #   This software is copyrighted by and is the sole property of Real
 #   Time Logic LLC.  All rights, title, ownership, or other interests in
@@ -35,12 +35,21 @@
 # Build a static hosted OpenSSL 1.1 source adapter for external build systems.
 set -euo pipefail
 keylog=0
+wheel=0
+rust_rsa=0
+if [[ ${1:-} == --cryptography-wheel ]]; then
+    wheel=1
+    shift
+elif [[ ${1:-} == --rust-rsa ]]; then
+    rust_rsa=1
+    shift
+fi
 if [[ ${1:-} == --keylog ]]; then
     keylog=1
     shift
 fi
 if [[ $# != 1 ]]; then
-    echo 'Usage: bash build.sh [--keylog] OUTPUT_DIRECTORY' >&2
+    echo 'Usage: bash build.sh [--cryptography-wheel | --rust-rsa] [--keylog] OUTPUT_DIRECTORY' >&2
     exit 2
 fi
 adapter=$(cd "$(dirname "$0")/.." && pwd)
@@ -62,6 +71,10 @@ cp -R "$sdk/inc/." "$stage/include/"
 cp -R "$adapter/include/." "$stage/include/"
 cp "$sdk/inc/arch/Posix/TargConfig.h" "$stage/include/"
 cp "$adapter/hosted/SharkSslOsslHosted.h" "$stage/include/"
+if ((wheel)); then
+    sed -i '/^#define SHARKSSL_OSSL_HOSTED_CONFIG_H$/a #define SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL 1\n#define SHARKSSL_OSSL_ERR_CAPACITY 15' \
+        "$stage/include/SharkSslOsslHosted.h"
+fi
 if ((keylog)); then
     sed -i '/^#define SHARKSSL_OSSL_HOSTED_CONFIG_H$/a #define SHARKSSL_ENABLE_KEYLOG 1' \
         "$stage/include/SharkSslOsslHosted.h"
@@ -79,7 +92,11 @@ cat >"$stage/include/SharkSslOsslHostedClient.h" <<'HEADER'
 #define OPENSSL_NO_TLS1 1
 #define OPENSSL_NO_TLS1_1 1
 #define OPENSSL_NO_TLS1_2_METHOD 1
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#define OPENSSL_NO_EC2M 1
+#else
 #define OPENSSL_NO_EC 1
+#endif
 #define OPENSSL_NO_DSA 1
 #define OPENSSL_NO_DES 1
 #include <openssl/opensslv.h>
@@ -91,8 +108,10 @@ flags=(-std=gnu11 -O2 -g -fPIC -fno-strict-aliasing -ffunction-sections -fdata-s
        -Werror=implicit-function-declaration -Werror=int-conversion -pthread
        -I"$stage/include" -I"$stage/include/arch/Posix" -I"$sdk/src" -I"$adapter/src"
        -include SharkSslOsslHosted.h)
-sources=("$sdk/src/SharkSSL.c" "$adapter/transport/SharkSslOsslSocket.c"
-         "$adapter/src"/SharkSslOssl{Bio,BioMem,Cms,CmsStore,Compat11,Err,EvpCipher,EvpHash,EvpKdf,GcmStream,Hash,LinkAliases,Params,Pem11,Pkey,Rand,SshBn,SshRsa,Tls,TlsCredentials,TlsFiles,TlsIo,TlsTrace,TlsInspect,X509}.c)
+if ((rust_rsa)); then
+    flags+=(-DSHARKSSL_OSSL_RUST_RSA=1)
+fi
+sources=("$sdk/src/SharkSSL.c" "$adapter/SharkSslOpenSSL.c")
 if [[ -f "$sdk/src/SharkSslCon.c" ]]; then
     sources+=("$sdk/src"/{SharkSslASN1,SharkSslBigInt,SharkSslCert,SharkSslCipher,SharkSslCon,SharkSslCon_hs,SharkSslCrypto,SharkSslECC,SharkSslEx,SharkSslPublic}.c
               "$sdk/src/plugins/SharkSslCSR.c")
@@ -100,6 +119,16 @@ if [[ -f "$sdk/src/SharkSslCon.c" ]]; then
     # The standalone SharkSSL.c already includes this code in the hosted profile.
     "${CC:-cc}" "${flags[@]}" -MD -c "$sdk/src/psa/SharkSslPSARSA.c" -o psa-rsa-full.o
     "${LD:-ld}" -r --gc-sections -u sharkssl_psa_RSA_validate psa-rsa-full.o -o SharkSslPSARSA.o
+    if ((wheel)); then
+        # GNU ld retains undefined names from discarded provider sections,
+        # including the key-store call from PSA key generation. objcopy refuses
+        # to strip any symbol still required by a relocation.
+        "${NM:-nm}" --format=posix --undefined-only SharkSslPSARSA.o |
+            awk '$1 ~ /^(psa_|sharkssl_psa_)/ {print $1}' > discarded-psa.symbols
+        if [[ -s discarded-psa.symbols ]]; then
+            "${OBJCOPY:-objcopy}" --strip-symbols=discarded-psa.symbols SharkSslPSARSA.o
+        fi
+    fi
 fi
 printf '%s\0' "${sources[@]}" | xargs -0 -P "${JOBS:-4}" -n1 "${CC:-cc}" "${flags[@]}" -MD -c
 "${AR:-ar}" rcs libcrypto.a Shark*.o

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSSL.h 7120 2026-12-07 22:26:12Z wini $
+ *   $Id: SharkSSL.h 7151 2026-12-11 20:52:12Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -235,6 +235,8 @@ SharkSslCon_getCiphersuite.
 \ingroup SharkSslInfoAndCodes
 @{
 */
+/** ECDH over secp256r1 with ML-KEM-512 (IANA 4585). */
+#define SHARKSSL_GROUP_SECP256R1MLKEM512                    0x11E9
 /** ECDH over secp256r1 with ML-KEM-768. */
 #define SHARKSSL_GROUP_SECP256R1MLKEM768                    0x11EB
 /** X25519 with ML-KEM-768. */
@@ -1222,7 +1224,9 @@ SHARKSSL_API int SharkSslCon_proactiveKeyUpdate(SharkSslCon *o);
 #endif
 
 
-/** Returns the following values:
+/** Returns zero while the current handshake is incomplete, including a
+    requested or active TLS 1.2 renegotiation, and after invalidation.
+    Returns the following values:
     \li 0: The TLS handshake has not completed.
     \li 1: The TLS handshake has completed.
     \li 2: The TLS handshake has completed; however, the SharkSSL
@@ -1607,13 +1611,15 @@ U8  SharkSslCon_certificateRequested(SharkSslCon *o);
 #endif
 
 #if SHARKSSL_ENABLE_CERT_VERIFY_HOOK
-/** Application-owned policy for a presented peer chain, called synchronously
-    after native chain checks and before the handshake advances. A missing
-    trust anchor is reported in trustedCA. Returning zero sends a fatal
-    bad_certificate alert. Returning nonzero continues the handshake with the
-    original CA trust result. Signature and subsequent TLS checks still apply.
-    An empty Certificate message or a resumed handshake without a Certificate
-    message does not invoke this hook.
+/**
+ * Application-owned policy for a presented peer chain, called synchronously
+ * after native chain checks and before the handshake advances. The trustedCA
+ * argument is the provisional chain result, including a missing trust anchor;
+ * public trust queries remain false until the handshake completes. Returning
+ * zero sends a fatal bad_certificate alert. Returning nonzero continues the
+ * handshake with the original CA trust result. Signature and subsequent TLS
+ * checks still apply. An empty Certificate message or a resumed handshake
+ * without a Certificate message does not invoke this hook.
  */
 typedef struct SharkSslCertVerifyHook
 {
@@ -1632,8 +1638,12 @@ typedef struct SharkSslCertVerifyHook
 SHARKSSL_API U8 SharkSslCon_setCertVerifyHook(SharkSslCon *o, const SharkSslCertVerifyHook *hook);
 #endif
 
-/** Returns the peer's certificate if the handshaking has
-    completed. The certificate is available at any time.
+/**
+ * Return retained peer certificate information, if available. A certificate
+ * may be visible before the handshake completes or after the connection is
+ * invalidated; its presence alone does not establish peer authentication.
+ * Use a completed handshake and #SharkSslCon_trusted or
+ * #SharkSslCon_trustedCA before authorizing the peer.
  */
 SHARKSSL_API SharkSslCertInfo  *SharkSslCon_getCertInfo(SharkSslCon *o);
 
@@ -1792,18 +1802,17 @@ SHARKSSL_API U8 SharkSsl_setCAListEx(SharkSsl *o, SharkSslCAList caList, U32 caL
 /** Install an application-trusted CA list without validating its allocation extent. */
 #define SharkSsl_setCAList(o, caList) SharkSsl_setCAListEx((o), (caList), 0)
 
-/** Returns TRUE if the certificate is valid and is signed with a root
-    certificate trusted by SharkSSL. Root certificates can optionally
-    be installed with parameter #SharkSslCAList when calling
-    #SharkSsl_constructor.
-
-    Note, the function only validates the certificate and its
-    chain. You must typically also validate the domain name and the
-    certificate's date. Function #SharkSslCon_trusted extends the
-    certificate validation and also includes domain name validation
-    and date check.
-
-    \sa SharkSslCon_trusted
+/**
+ * Return TRUE only after the current handshake has completed and the peer's
+ * certificate chain is signed by a root trusted by SharkSSL. Return FALSE
+ * during a handshake, including renegotiation and post-handshake client
+ * authentication, and after connection invalidation. The certificate-verify
+ * hook receives the provisional chain result before handshake completion.
+ *
+ * This function does not check the peer name or certificate dates. Use
+ * #SharkSslCon_trusted for those checks before authorizing a named endpoint.
+ *
+ * \sa SharkSslCon_trusted
  */
 SHARKSSL_API U8  SharkSslCon_trustedCA(SharkSslCon *o);
 
@@ -1875,12 +1884,13 @@ SHARKSSL_API U8 SharkSslCon_setPQCPolicy(SharkSslCon *o, U8 policy);
  * \ingroup SharkSslCoreApi
  * The client sends its share in ClientHello1 unless share generation is deferred.
  * A retry can request another advertised group. The default is X25519MLKEM768
- * when compiled, otherwise SecP256r1MLKEM768.
+ * when compiled, otherwise the first compiled hybrid group.
  * Requires SHARKSSL_ENABLE_PQC and SHARKSSL_SSL_CLIENT_CODE.
  * See \ref SharkSslPqc for hybrid key-exchange policy and acceleration.
  * \param o SharkSslCon *; client connection before its first ClientHello.
  * \param group U16; a compiled hybrid group: SHARKSSL_GROUP_X25519MLKEM768,
- * SHARKSSL_GROUP_SECP256R1MLKEM768, or SHARKSSL_GROUP_SECP384R1MLKEM1024.
+ * SHARKSSL_GROUP_SECP256R1MLKEM768, SHARKSSL_GROUP_SECP384R1MLKEM1024 
+ * or SHARKSSL_GROUP_SECP256R1MLKEM512.
  * \return U8; 1 on success, 0 for NULL o, an unavailable group, a server
  * connection, or a handshake already started.
  */

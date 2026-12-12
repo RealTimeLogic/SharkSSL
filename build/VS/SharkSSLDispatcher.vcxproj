@@ -36,8 +36,7 @@
     <ClCompile Include="..\..\compat\openssl\transport\bas\src\core\AllocatorIntf.c" />
     <ClCompile Include="..\..\compat\openssl\transport\bas\src\arch\Windows\ThreadLib.c" />
     <ClCompile Include="..\..\compat\openssl\transport\bas\src\arch\NET\generic\SoDisp.c" />
-    <ClCompile Include="..\..\compat\openssl\transport\SharkSslOsslBioDisp.c" />
-    <ClCompile Include="..\..\compat\openssl\transport\SharkSslOsslDispatcher.c" />
+    <ClCompile Include="..\..\compat\openssl\SharkSslOpenSSL.c" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

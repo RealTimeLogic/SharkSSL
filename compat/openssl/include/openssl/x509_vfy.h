@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: x509_vfy.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: x509_vfy.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -253,6 +253,33 @@ void X509_VERIFY_PARAM_set_time(X509_VERIFY_PARAM* param, time_t value);
 }
 #endif
 
+#endif
+
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+/* OpenSSL values for flags and errors the CFFI binding exports. */
+#define X509_V_ERR_CRL_PATH_VALIDATION_ERROR 54
+#define X509_V_ERR_EMAIL_MISMATCH 63
+#define X509_V_FLAG_IGNORE_CRITICAL 0x10UL
+#define X509_V_FLAG_POLICY_CHECK 0x80UL
+#define X509_V_FLAG_EXPLICIT_POLICY 0x100UL
+#define X509_V_FLAG_INHIBIT_MAP 0x400UL
+#define X509_V_FLAG_CHECK_SS_SIGNATURE 0x4000UL
+#endif
+
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#ifdef __cplusplus
+extern "C" {
+#endif
+int X509_STORE_up_ref(X509_STORE* store);
+int X509_STORE_set1_param(X509_STORE* store, X509_VERIFY_PARAM* param);
+int X509_STORE_set_default_paths(X509_STORE* store);
+void X509_STORE_CTX_cleanup(X509_STORE_CTX* ctx);
+X509* X509_STORE_CTX_get0_cert(const X509_STORE_CTX* ctx);
+X509_VERIFY_PARAM* X509_VERIFY_PARAM_new(void);
+void X509_VERIFY_PARAM_free(X509_VERIFY_PARAM* param);
+#ifdef __cplusplus
+}
+#endif
 #endif
 
 #endif

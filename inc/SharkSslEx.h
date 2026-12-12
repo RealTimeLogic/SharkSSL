@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslEx.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslEx.h 7151 2026-12-11 20:52:12Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -167,15 +167,17 @@ typedef enum
 /**
  * Return the peer's trust status and certificate. This function extends
  * #SharkSslCon_trustedCA with reference-name and optional certificate-date
- * checks. It accepts DNS names and canonical dotted-decimal IPv4 addresses;
- * an IP address requires an iPAddress SAN.
+ * checks. It returns #SharkSslConTrust_NotSSL with a NULL certificate output
+ * until the current handshake completes and after connection invalidation.
+ * It accepts DNS names, canonical dotted-decimal IPv4 addresses, and
+ * unbracketed IPv6 addresses; an IP address requires an iPAddress SAN.
  *
  * \param o the SharkSslCon object.
  * \param name the NUL-terminated ASCII reference name used for the connection.
  * Reject embedded NULs before converting length-delimited input to this C
  * string. Supply the same canonical identity to the resolver and this
- * function; SharkSSL does not inspect the connected socket address. IPv6
- * text is not supported by this comparison API. A NULL name skips identity
+ * function; SharkSSL does not inspect the connected socket address. Remove
+ * URL brackets before passing an IPv6 address. A NULL name skips identity
  * matching and must not be used to authenticate a named endpoint.
  * \param cPtr optional output for the connection's SharkSslCertInfo object.
  * \returns SharkSslConTrust.

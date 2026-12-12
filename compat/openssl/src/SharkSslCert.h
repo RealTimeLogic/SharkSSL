@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslCert.h 7094 2026-12-04 14:21:20Z gianluca $
+ *   $Id: SharkSslCert.h 7157 2026-12-12 12:40:24Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -192,6 +192,11 @@ U8 SharkSslCertKey_validMldsaLengths(U16 expLen, U16 publicLen);
 #define SHARKSSL_EXPLEN_KEYTYPE_EC                 0x2
 #define SHARKSSL_EXPLEN_KEYTYPE_EDDSA              0x4
 #define SHARKSSL_EXPLEN_KEYTYPE_MLDSA              0x6
+#if SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT
+/* The odd type identifies a parsed composite key, including both components. */
+#define SHARKSSL_EXPLEN_KEYTYPE_MLDSA_P256         0x7
+#define SHARKSSL_EXPLEN_COMPOSITE_PUB_FORMAT       (SHARKSSL_EXPLEN_PUBLIC_KEY | SHARKSSL_EXPLEN_KEYTYPE_MLDSA_P256)
+#endif
 #define SHARKSSL_EXPLEN_KEYTYPE_MASK               0x6
 #define SHARKSSL_EXPLEN_PUBLIC_KEY                 0x8
 
@@ -208,7 +213,12 @@ U8 SharkSslCertKey_validMldsaLengths(U16 expLen, U16 publicLen);
 #endif
 
 #define SHARKSSL_EXPLEN_IS_PUBKEY(e)               (SHARKSSL_EXPLEN_GET_FORMAT(e) & SHARKSSL_EXPLEN_PUBLIC_KEY)
+#if SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT
+#define SHARKSSL_EXPLEN_GET_KEYTYPE(e)             ((SHARKSSL_EXPLEN_COMPOSITE_PUB_FORMAT == SHARKSSL_EXPLEN_GET_FORMAT(e)) ? \
+                                                   SHARKSSL_EXPLEN_KEYTYPE_MLDSA_P256 : (SHARKSSL_EXPLEN_GET_FORMAT(e) & SHARKSSL_EXPLEN_KEYTYPE_MASK))
+#else
 #define SHARKSSL_EXPLEN_GET_KEYTYPE(e)             (SHARKSSL_EXPLEN_GET_FORMAT(e) & SHARKSSL_EXPLEN_KEYTYPE_MASK)
+#endif
 #define SHARKSSL_EXPLEN_IS_KEYTYPE_RSA(e)          (SHARKSSL_EXPLEN_GET_KEYTYPE(e) == SHARKSSL_EXPLEN_KEYTYPE_RSA)
 #define SHARKSSL_EXPLEN_IS_KEYTYPE_EC(e)           (SHARKSSL_EXPLEN_GET_KEYTYPE(e) == SHARKSSL_EXPLEN_KEYTYPE_EC)
 #define SHARKSSL_EXPLEN_IS_KEYTYPE_EDDSA(e)        (SHARKSSL_EXPLEN_GET_KEYTYPE(e) == SHARKSSL_EXPLEN_KEYTYPE_EDDSA)
@@ -291,6 +301,7 @@ typedef struct SharkSslCSCert
 #define SHARKSSL_SIGNATUREALGORITHM_MLDSA65        0x0B
 #define SHARKSSL_SIGNATUREALGORITHM_MLDSA44        0x0C
 #define SHARKSSL_SIGNATUREALGORITHM_MLDSA87        0x0D
+#define SHARKSSL_SIGNATUREALGORITHM_MLDSA_P256     0x0F
 
 #define SHARKSSL_OID_EC_PUBLIC_KEY                 0x0C  /* _getAlgoID in SharkSslCert.c */
 
@@ -312,6 +323,9 @@ typedef struct SharkSslCertKey
    U16 modLen, expLen;
 } SharkSslCertKey;
 
+#if SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT
+const struct SharkSslCompositeP256 *SharkSslCertKey_compositeP256Profile(const SharkSslCertKey *key, U8 hashAlgo);
+#endif
 
 #if   SHARKSSL_USE_SHA_512
 #define SHARKSSL_MAX_HASH_LEN  SHARKSSL_SHA512_HASH_LEN

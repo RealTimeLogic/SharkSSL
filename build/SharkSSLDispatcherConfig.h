@@ -16,6 +16,7 @@
  */
 #ifndef SHARKSSL_DISPATCHER_CONFIG_H
 #define SHARKSSL_DISPATCHER_CONFIG_H
+#define SHARKSSL_OSSL_DISPATCHER_ONLY 1
 #include "SharkSSLOpenSSLConfig.h"
 #ifndef _WIN32
 #ifndef _GNU_SOURCE

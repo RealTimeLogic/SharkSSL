@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslErrPort.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslErrPort.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -57,6 +57,14 @@ typedef struct SharkSslOsslErrorState SharkSslOsslErrorState;
 struct SharkSslOsslErrorState
 {
    unsigned long codes[SHARKSSL_OSSL_ERR_CAPACITY];
+   #ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+   struct
+   {
+      const char* file;
+      int line;
+      unsigned int function;
+   } source[SHARKSSL_OSSL_ERR_CAPACITY];
+   #endif
    unsigned int first;
    unsigned int count;
    unsigned char marks[SHARKSSL_OSSL_ERR_CAPACITY];

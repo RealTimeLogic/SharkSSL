@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: x509v3.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: x509v3.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -210,6 +210,40 @@ uint32_t X509_get_extended_key_usage(X509* cert);
 #if SHARKSSL_OSSL_ENABLE_CMS_READER
 #include <openssl/bn.h>
 #define i2s_ASN1_INTEGER(method,num) BN_bn2dec(num)
+#endif
+
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+/* OpenSSL's v3_ext_ctx. CFFI reads issuer_cert and subject_cert. */
+typedef struct SharkSslOsslX509v3Ctx
+{
+   int flags;
+   X509* issuer_cert;
+   X509* subject_cert;
+   X509_REQ* subject_req;
+   X509_CRL* crl;
+   void* db_meth;
+   void* db;
+} X509V3_CTX;
+#define X509_PURPOSE_NS_SSL_SERVER 3
+#define X509_PURPOSE_SMIME_SIGN 4
+#define X509_PURPOSE_SMIME_ENCRYPT 5
+#define X509_PURPOSE_CRL_SIGN 6
+#define X509_PURPOSE_ANY 7
+#define X509_PURPOSE_OCSP_HELPER 8
+#define X509_PURPOSE_TIMESTAMP_SIGN 9
+#endif
+
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#ifdef __cplusplus
+extern "C" {
+#endif
+void X509V3_set_ctx(X509V3_CTX* ctx, X509* issuer, X509* subject, X509_REQ* req, X509_CRL* crl, int flags);
+void X509V3_set_ctx_nodb(X509V3_CTX* ctx);
+X509_EXTENSION* X509V3_EXT_nconf(CONF* conf, X509V3_CTX* ctx, const char* name, const char* value);
+void* X509V3_EXT_d2i(X509_EXTENSION* ext);
+#ifdef __cplusplus
+}
+#endif
 #endif
 
 #endif

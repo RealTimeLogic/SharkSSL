@@ -1,6 +1,6 @@
 # Build rsyslog and its TLS module
 
-Build rsyslog 8.2412.0 to forward logs to a TLS collector. Install both the daemon and the `lmnsd_ossl.so` module. The module uses the profile headers in `include/openssl/` to connect rsyslog's stream driver to SharkSSL.
+Build rsyslog to forward logs to a TLS collector. Install both the daemon and the `lmnsd_ossl.so` module. The module uses the profile headers in `include/openssl/` to connect rsyslog's stream driver to SharkSSL. We tested with rsyslog 8.2412.0.
 
 Extract rsyslog and install GCC, GNU Make, pkg-config and development packages for libestr, libfastjson and zlib. Run the commands from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL). Use paths without spaces. If you run this script from the full SDK, set `SHARKSSL_ROOT` to the standalone checkout.
 
@@ -34,6 +34,6 @@ The `$out/install` directory mirrors the device filesystem. Include the daemon, 
 | Stripped `lmnsd_ossl.so` TLS module | 7,742,344 bytes | 333,232 bytes |
 | Daemon RAM after verified TLS delivery | 10,032 KiB | 3,952 KiB |
 
-Both rsyslog 8.2412.0 daemons loaded their TLS module, verified the collector's certificate and DNS name, and forwarded the same log record over TCP. RAM was sampled in the sending daemon after the independent collector received the record. The size difference is in the TLS module.
+Both rsyslog daemons loaded their TLS module, verified the collector's certificate and DNS name, and forwarded the same log record over TCP. RAM was sampled in the sending daemon after the independent collector received the record. The size difference is in the TLS module.
 
 The table gives stripped file sizes and median RAM from ten fresh runs per build on Debian 13. [Arm build and measurement settings](../README.md#how-to-read-the-arm-size-and-ram-figures)

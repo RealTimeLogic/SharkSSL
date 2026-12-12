@@ -1,8 +1,8 @@
 # Build curl and libcurl
 
-Build the curl 8.12.1 command-line client and the static libcurl library for HTTP and HTTPS. Both use trusted certificates compiled into the application.
+Build the curl command-line client and the static libcurl library for HTTP and HTTPS. Both use trusted certificates compiled into the application. We tested with curl 8.12.1.
 
-Extract curl 8.12.1 and install GCC, GNU Make, CMake and Ninja. Run the commands from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL). Use paths without spaces. If you run this script from the full SDK, set `SHARKSSL_ROOT` to the standalone checkout.
+Extract curl and install GCC, GNU Make, CMake and Ninja. Run the commands from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL). Use paths without spaces. If you run this script from the full SDK, set `SHARKSSL_ROOT` to the standalone checkout.
 
 ```sh
 bash compat/openssl/integrations/curl/build.sh \
@@ -39,7 +39,7 @@ The executable is `$out/curl/src/curl` and the static library is `$out/curl/lib/
 
 ## Storage and RAM on 64-bit Arm Linux
 
-For an HTTP/HTTPS client built from unchanged curl 8.12.1, linking SharkSSL saved **6.27 MiB of storage**. Both executables included libcurl, their TLS backend and the same trusted root certificate.
+For the HTTP/HTTPS client, linking SharkSSL saved **6.27 MiB of storage**. Both executables included libcurl, their TLS backend and the same trusted root certificate.
 
 | Measurement | OpenSSL 3.5.7 | SharkSSL |
 | --- | ---: | ---: |

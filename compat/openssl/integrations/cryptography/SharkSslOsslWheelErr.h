@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslParams.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslWheelErr.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -33,51 +33,39 @@
  ****************************************************************************
  */
 
-/*
- *   Parameter constructors.
- */
+#ifndef SHARKSSL_OSSL_WHEEL_ERR_H
+#define SHARKSSL_OSSL_WHEEL_ERR_H
+#include <openssl/err.h>
 
-#include <openssl/params.h>
-#if !SHARKSSL_OSSL_HAS_PARAMS
-#error This source requires the PARAMS component
+/* OpenSSL 1.1.1 EVP error identifiers and packed-code accessors. */
+#define EVP_F_EVP_ENCRYPTFINAL_EX 127
+#define EVP_R_DATA_NOT_MULTIPLE_OF_BLOCK_LENGTH 138
+#undef ERR_GET_LIB
+#undef ERR_GET_REASON
+#define ERR_GET_LIB(e) ((int)(((unsigned long)(e) >> 24) & 255UL))
+#define ERR_GET_FUNC(e) ((int)(((unsigned long)(e) >> 12) & 0xFFFUL))
+#define ERR_GET_REASON(e) ((int)((unsigned long)(e) & 0xFFFUL))
+
+#undef ERR_get_error
+#undef ERR_clear_error
+#undef ERR_peek_error
+#undef ERR_peek_last_error
+#undef ERR_get_error_line_data
+#undef ERR_lib_error_string
+#undef ERR_reason_error_string
+#ifdef __cplusplus
+extern "C" {
 #endif
-#include <string.h>
-
-OSSL_PARAM
-OSSL_PARAM_construct_utf8_string(const char* key, char* data, size_t size)
-{
-   OSSL_PARAM p = OSSL_PARAM_utf8_string(key, data, size);
-   if (data && !size)
-   {
-      p.data_size = strlen(data);
-   }
-   return p;
+void ERR_put_error(int library, int function, int reason, const char* file, int line);
+unsigned long ERR_peek_error(void);
+unsigned long ERR_peek_last_error(void);
+unsigned long ERR_get_error(void);
+void ERR_clear_error(void);
+unsigned long ERR_get_error_line_data(const char** file, int* line, const char** data, int* flags);
+const char* ERR_lib_error_string(unsigned long code);
+const char* ERR_func_error_string(unsigned long code);
+const char* ERR_reason_error_string(unsigned long code);
+#ifdef __cplusplus
 }
-
-OSSL_PARAM
-OSSL_PARAM_construct_int(const char* key, int* data)
-{
-   OSSL_PARAM p = OSSL_PARAM_int(key, data);
-   return p;
-}
-
-OSSL_PARAM
-OSSL_PARAM_construct_size_t(const char* key, size_t* data)
-{
-   OSSL_PARAM p = OSSL_PARAM_size_t(key, data);
-   return p;
-}
-
-OSSL_PARAM
-OSSL_PARAM_construct_octet_string(const char* key, void* data, size_t size)
-{
-   OSSL_PARAM p = OSSL_PARAM_octet_string(key, data, size);
-   return p;
-}
-
-OSSL_PARAM
-OSSL_PARAM_construct_end(void)
-{
-   OSSL_PARAM p = OSSL_PARAM_END;
-   return p;
-}
+#endif
+#endif

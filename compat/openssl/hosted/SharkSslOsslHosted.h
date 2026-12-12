@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslHosted.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: SharkSslOsslHosted.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -69,6 +69,13 @@
 #define SHARKSSL_ENABLE_RSA_API 1
 #define SHARKSSL_ENABLE_ASN1_KEY_CREATION 1
 #define SHARKSSL_USE_AES_192 1
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#define SHARKSSL_ENABLE_AES_CBC 1
+#define SHARKSSL_ENABLE_RSAKEY_CREATE 1
+#define SHARKSSL_ENABLE_ECCKEY_CREATE 1
+/* PBKDF2 for PBES2 private keys, written and read. */
+#define SHARKSSL_ENABLE_ENCRYPTED_PKCS8_SUPPORT 1
+#endif
 #define SHARKSSL_USE_MD5 1
 #define SHARKSSL_USE_SHA_512 1
 #define SHARKSSL_OSSL_ENABLE_MD5 1

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: obj_mac.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: obj_mac.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -75,6 +75,29 @@
 #define NID_aes_256_ctr 906
 #define NID_aes_128_gcm 895
 #define NID_aes_256_gcm 901
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#define NID_aes_128_ecb 418
+#define NID_aes_128_ofb128 420
+#define NID_aes_128_cfb8 653
+#define NID_aes_192_ecb 422
+#define NID_aes_192_ofb128 424
+#define NID_aes_192_cfb8 654
+#define NID_aes_192_cfb128 425
+#define NID_aes_192_gcm 898
+#define NID_aes_256_ecb 426
+#define NID_aes_256_ofb128 428
+#define NID_aes_256_cfb8 655
+#define NID_aes_256_cfb128 429
+#define NID_aes_128_xts 913
+#define NID_aes_256_xts 914
+#define NID_chacha20 1019
+#define NID_des_ede3_ecb 33
+#define NID_des_ede3_cbc 44
+#define NID_des_ede3_cfb64 61
+#define NID_des_ede3_cfb8 659
+#define NID_des_ede3_ofb64 63
+#define NID_rc4 5
+#endif
 
 #if SHARKSSL_OSSL_ENABLE_COMPAT11
 #define NID_key_usage 83
@@ -91,6 +114,9 @@
 #define NID_ad_OCSP 178
 #define NID_ad_ca_issuers 179
 #define NID_crl_distribution_points 103
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#define NID_crl_reason 141
+#endif
 #endif
 
 #endif

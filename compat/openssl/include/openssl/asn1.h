@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: asn1.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: asn1.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -48,6 +48,21 @@
 #if SHARKSSL_OSSL_HAS_TLS
 #include <openssl/types.h>
 /* Read-only certificate metadata. The owning X509 retains the bytes. */
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+/* CFFI checks this layout against OpenSSL's asn1_string_st, including the
+   total size, so the field order and types must match it exactly. */
+struct SharkSslOsslAsn1String
+{
+   int length;
+   int type; /* The OpenSSL sign flag occupies bit 8. */
+   unsigned char* data; /* Writable in the OpenSSL layout; see the flag below. */
+   long flags;
+};
+/* Private flag: data is borrowed from the owning certificate or CMS object
+   and must be neither written nor released through this string. */
+#define SHARKSSL_OSSL_ASN1_BORROWED 0x40000000L
+#define SharkSslOssl_asn1Borrowed(s) (((s)->flags & SHARKSSL_OSSL_ASN1_BORROWED) != 0)
+#else
 struct SharkSslOsslAsn1String
 {
    const unsigned char* data;
@@ -56,6 +71,7 @@ struct SharkSslOsslAsn1String
    unsigned char type;
 #endif
 };
+#endif
 #define ASN1_STRING_length SharkSslOssl_ASN1_STRING_length
 #define ASN1_STRING_get0_data SharkSslOssl_ASN1_STRING_get0_data
 #ifdef __cplusplus
@@ -71,6 +87,28 @@ struct stack_st_ASN1_OBJECT;
 #define ASN1_STRING_type SharkSslOssl_ASN1_STRING_type
 #define ASN1_OCTET_STRING_free SharkSslOssl_ASN1_OCTET_STRING_free
 int ASN1_STRING_type(const ASN1_STRING* value);
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#define V_ASN1_UNDEF (-1)
+#define MBSTRING_UTF8 0x1000
+#define V_ASN1_INTEGER 2
+#define V_ASN1_NEG 0x100
+#define V_ASN1_NEG_INTEGER (V_ASN1_INTEGER | V_ASN1_NEG)
+#define V_ASN1_ENUMERATED 10
+#define V_ASN1_NEG_ENUMERATED (V_ASN1_ENUMERATED | V_ASN1_NEG)
+typedef ASN1_STRING ASN1_ENUMERATED;
+ASN1_ENUMERATED* ASN1_ENUMERATED_new(void);
+int ASN1_ENUMERATED_set(ASN1_ENUMERATED* value, long number);
+void ASN1_ENUMERATED_free(ASN1_ENUMERATED* value);
+int ASN1_INTEGER_set(ASN1_INTEGER* value, long number);
+void ASN1_INTEGER_free(ASN1_INTEGER* value);
+ASN1_INTEGER* BN_to_ASN1_INTEGER(const BIGNUM* number, ASN1_INTEGER* out);
+typedef ASN1_STRING ASN1_GENERALIZEDTIME;
+ASN1_TIME* ASN1_TIME_new(void);
+void ASN1_TIME_free(ASN1_TIME* value);
+int ASN1_TIME_set_string(ASN1_TIME* value, const char* text);
+ASN1_GENERALIZEDTIME* ASN1_TIME_to_generalizedtime(const ASN1_TIME* value, ASN1_GENERALIZEDTIME** out);
+void ASN1_GENERALIZEDTIME_free(ASN1_GENERALIZEDTIME* value);
+#endif
 #define i2a_ASN1_INTEGER SharkSslOssl_i2a_ASN1_INTEGER
 int i2a_ASN1_INTEGER(BIO* bio, const ASN1_INTEGER* value);
 void ASN1_OCTET_STRING_free(ASN1_OCTET_STRING* value);

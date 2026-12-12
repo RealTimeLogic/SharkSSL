@@ -69,18 +69,18 @@ OSSL_DIR = ../compat/openssl
 OSSL_CONFIG = SharkSSLOpenSSLConfig.h
 OSSL_LIB = $(LIBPFX)SharkSSLOpenSSL$(LIBEXT)
 OSSL_PROGRAMS = $(addsuffix $(EXT),SharkSslOsslCryptoExample SharkSslOsslTlsExample)
-OSSL_OBJS = $(patsubst $(OSSL_DIR)/src/%.c,$(ODIR)/openssl/%$(O),$(wildcard $(OSSL_DIR)/src/*.c))
-OSSL_OBJS += $(ODIR)/openssl/SharkSslOsslSocket$(O) $(ODIR)/openssl/SharkSSL$(O)
+OSSL_OBJS = $(ODIR)/openssl/SharkSslOpenSSL$(O) $(ODIR)/openssl/SharkSSL$(O)
 DSP_DIR = $(OSSL_DIR)/transport/bas
 DSP_OBJDIR = $(ODIR)/dispatcher
 DSP_LIB = $(LIBPFX)SharkSSLDispatcher$(LIBEXT)
 DSP_EXAMPLE = SharkSslOsslDispatcherExample$(EXT)
 DSP_CORE = SoDispCon HttpSocket DoubleList BaServerLib BufPrint BaAtoi HttpTrace BaTimer SplayTree AllocatorIntf
 DSP_CORE_OBJS = $(addprefix $(DSP_OBJDIR)/,$(addsuffix $(O),$(DSP_CORE)))
-DSP_OBJS = $(DSP_CORE_OBJS) $(addprefix $(DSP_OBJDIR)/,$(addsuffix $(O),ThreadLib SoDisp SharkSslOsslBioDisp SharkSslOsslDispatcher))
+DSP_OBJS = $(DSP_CORE_OBJS) $(addprefix $(DSP_OBJDIR)/,$(addsuffix $(O),ThreadLib SoDisp SharkSslOpenSSL))
 DSP_FLAGS = $(IFT)$(DSP_DIR)/inc/arch/NET/Posix $(IFT)$(DSP_DIR)/inc/arch/Posix $(IFT)$(DSP_DIR)/inc $(IFT)$(OSSL_DIR)/include
 
-vpath SharkSslOssl%.c $(OSSL_DIR)/src:$(OSSL_DIR)/transport:../examples/openssl
+vpath SharkSslOssl%.c ../examples/openssl
+vpath SharkSslOpenSSL.c $(OSSL_DIR)
 vpath HostStartup.c ../examples/openssl
 
 .PHONY: all examples tools clean JSONEX
@@ -132,6 +132,7 @@ $(ODIR)/openssl/%$(O): %.c $(OSSL_CONFIG) | $(ODIR)/openssl
 -include $(wildcard $(ODIR)/openssl/*.d)
 
 $(OSSL_LIB): $(OSSL_OBJS)
+	$(RM) $@
 	$(AR) $(ARFLAGS) $(AROFT)$@ $^
 	$(RANLIB) $@
 
@@ -144,8 +145,7 @@ $(OSSL_PROGRAMS): %$(EXT): $(ODIR)/openssl/%$(O) $(ODIR)/openssl/SharkSslOsslExa
 $(DSP_CORE_OBJS): $(DSP_OBJDIR)/%$(O): $(DSP_DIR)/src/core/%.c
 $(DSP_OBJDIR)/ThreadLib$(O): $(DSP_DIR)/src/arch/Posix/ThreadLib.c
 $(DSP_OBJDIR)/SoDisp$(O): $(DSP_DIR)/src/arch/NET/generic/SoDisp.c
-$(DSP_OBJDIR)/SharkSslOsslBioDisp$(O): $(OSSL_DIR)/transport/SharkSslOsslBioDisp.c
-$(DSP_OBJDIR)/SharkSslOsslDispatcher$(O): $(OSSL_DIR)/transport/SharkSslOsslDispatcher.c
+$(DSP_OBJDIR)/SharkSslOpenSSL$(O): $(OSSL_DIR)/SharkSslOpenSSL.c
 $(DSP_OBJDIR)/SharkSslOsslDispatcherExample$(O): ../examples/openssl/SharkSslOsslDispatcherExample.c
 $(DSP_OBJS) $(DSP_OBJDIR)/SharkSslOsslDispatcherExample$(O): SharkSSLDispatcherConfig.h $(OSSL_CONFIG) | $(DSP_OBJDIR)
 	$(CC) $(DSP_FLAGS) $(CFLAGS) -include SharkSSLDispatcherConfig.h -MMD -MP $(OFT)$@ $(firstword $(filter %.c,$^))
@@ -153,6 +153,7 @@ $(DSP_OBJS) $(DSP_OBJDIR)/SharkSslOsslDispatcherExample$(O): SharkSSLDispatcherC
 -include $(wildcard $(DSP_OBJDIR)/*.d)
 
 $(DSP_LIB): $(DSP_OBJS)
+	$(RM) $@
 	$(AR) $(ARFLAGS) $(AROFT)$@ $^
 	$(RANLIB) $@
 

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: types.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: types.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -98,6 +98,15 @@ typedef struct SharkSslOsslDsa DSA;
 typedef struct SharkSslOsslEcKey EC_KEY;
 typedef struct SharkSslOsslRsa RSA;
 typedef struct SharkSslOsslBnCtx BN_CTX;
+#endif
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+/* Opaque in the cryptography 44 CFFI binding. */
+typedef struct SharkSslOsslX509Req X509_REQ;
+typedef struct SharkSslOsslX509Revoked X509_REVOKED;
+typedef struct SharkSslOsslConf CONF;
+typedef struct SharkSslOsslBnGencb BN_GENCB;
+/* OpenSSL's word type on LP64 and ILP32 POSIX targets. */
+typedef unsigned long BN_ULONG;
 #endif
 #ifndef STACK_OF
 #define STACK_OF(type) struct stack_st_##type

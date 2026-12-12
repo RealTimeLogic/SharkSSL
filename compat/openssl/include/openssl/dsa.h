@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: dsa.h 7105 2026-12-06 07:48:19Z gianluca $
+ *   $Id: dsa.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -36,4 +36,19 @@
 #ifndef SHARKSSL_OPENSSL_DSA_H
 #define SHARKSSL_OPENSSL_DSA_H
 /* The client includes this header without using the low-level DSA API. */
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+/* SharkSSL has no DSA: these fail with ERR_R_UNSUPPORTED. */
+#include <openssl/types.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+DSA* DSA_new(void);
+void DSA_free(DSA* dsa);
+int DSA_generate_key(DSA* dsa);
+int DSA_generate_parameters_ex(DSA* dsa, int bits, const unsigned char* seed, int seedLen,
+                               int* counter, unsigned long* h, BN_GENCB* cb);
+#ifdef __cplusplus
+}
+#endif
+#endif
 #endif

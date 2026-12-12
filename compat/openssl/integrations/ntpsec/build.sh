@@ -10,9 +10,9 @@
 # ***************************************************************************
 #   PROGRAM MODULE
 #
-#   $Id: build.sh 7127 2026-12-07 23:56:57Z wini $
+#   $Id: build.sh 7159 2026-12-12 21:38:21Z wini $
 #
-#   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
+#   COPYRIGHT:  Real Time Logic LLC, 2026
 #
 #   This software is copyrighted by and is the sole property of Real
 #   Time Logic LLC.  All rights, title, ownership, or other interests in
@@ -68,9 +68,7 @@ mkdir -p "$build/pkgconfig"
         -ffunction-sections -fdata-sections -pthread -include "$profile/NtpsecConfig.h" \
         -I"$root/inc" -I"$root/inc/arch/Posix" -I"$root/src" -I"$adapter/include" -I"$adapter/src" -c \
         "${native[@]}" \
-        "$adapter/src"/SharkSslOssl{Bio,BioMem,Err,EvpCipher,EvpHash,EvpKdf,GcmStream,Hash,Params,Rand}.c \
-        "$adapter/src"/SharkSslOssl{Tls,TlsCredentials,TlsFiles,TlsIo,X509}.c \
-        "$adapter/transport/SharkSslOsslSocket.c" "$profile/NtpsecTls.c"
+        "$adapter/SharkSslOpenSSL.c" "$profile/NtpsecTls.c"
     "${AR:-ar}" rcs libcrypto.a ./*.o
 )
 mv -f -- "$stage/libcrypto.a" "$build/libcrypto.a"

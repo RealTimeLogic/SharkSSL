@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslPemEncode.h 7105 2026-12-06 07:48:19Z gianluca $
+ *   $Id: SharkSslOsslPemEncode.h 7159 2026-12-12 21:38:21Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -32,6 +32,8 @@
  *               https://realtimelogic.com
  ****************************************************************************
  */
+#ifndef SHARKSSL_OSSL_PEM_ENCODE_H
+#define SHARKSSL_OSSL_PEM_ENCODE_H
 static BIO* SharkSslOsslPem_encode(const char* label, const U8* der, size_t length)
 {
    static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -92,3 +94,4 @@ SharkSslOsslPem_encode_failed:
    BIO_free(bio);
    return NULL;
 }
+#endif

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslDispatcherExample.c 7075 2026-12-03 03:26:20Z wini $
+ *   $Id: SharkSslOsslDispatcherExample.c 7159 2026-12-12 21:38:21Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -35,14 +35,9 @@
 
 /* [dispatcher-example] */
 /*
- * Fetch one or more HTTPS responses with Transport Layer Security (TLS),
- * using a shared SoDisp socket dispatcher and BaTimer timer manager.
- * Each client verifies the server certificate and name before sending HTTP.
- *
- * What you learn: separate TLS/protocol steps from readiness and deadline
- * handling, reuse application-owned services, and release a connection from
- * its completion callback while other clients continue. The helper borrows
- * the dispatcher and timer; the application owns their startup and shutdown.
+ * Each HTTPS client has a separate connection. All clients share the
+ * application's dispatcher and timer until the last connection closes.
+ * Supply the server name, port, trusted CA file and optional client count.
  *
  * https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslDispatcher.html
  */

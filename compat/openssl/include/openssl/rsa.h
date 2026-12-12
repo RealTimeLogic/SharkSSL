@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: rsa.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: rsa.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -46,6 +46,9 @@
 #define RSA_NO_PADDING 3
 #define RSA_PKCS1_OAEP_PADDING 4
 #define RSA_PKCS1_PSS_PADDING 6
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#define RSA_F4 0x10001L
+#endif
 #define RSA_PSS_SALTLEN_DIGEST (-1)
 #define RSA_PSS_SALTLEN_AUTO (-2)
 #define RSA_PSS_SALTLEN_MAX_SIGN RSA_PSS_SALTLEN_AUTO
@@ -93,6 +96,23 @@ void RSA_get0_key(const RSA* rsa, const BIGNUM** n, const BIGNUM** e, const BIGN
 void RSA_get0_factors(const RSA* rsa, const BIGNUM** p, const BIGNUM** q);
 void RSA_get0_crt_params(const RSA* rsa, const BIGNUM** dp, const BIGNUM** dq, const BIGNUM** iq);
 int RSA_blinding_on(RSA* rsa, BN_CTX* ctx);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#ifdef __cplusplus
+extern "C" {
+#endif
+int RSA_check_key(const RSA* rsa);
+#define RSA_R_BAD_E_VALUE 101
+#define RSA_R_KEY_SIZE_TOO_SMALL 120
+#define RSA_R_DATA_TOO_LARGE_FOR_KEY_SIZE 110
+#define RSA_R_PADDING_CHECK_FAILED 114
+#define RSA_R_OAEP_DECODING_ERROR 121
+#define RSA_R_INVALID_PADDING_MODE 148
+int RSA_generate_key_ex(RSA* rsa, int bits, BIGNUM* e, BN_GENCB* cb);
+int RSA_print(BIO* bio, const RSA* rsa, int indent);
 #ifdef __cplusplus
 }
 #endif

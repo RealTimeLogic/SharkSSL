@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: ssl.h 7115 2026-12-07 11:27:20Z gianluca $
+ *   $Id: ssl.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -577,8 +577,12 @@ void sk_SSL_CIPHER_free(STACK_OF(SSL_CIPHER) *list);
 #define sk_SSL_CIPHER_value(s,i) ((s)->items[i])
 #if SHARKSSL_OSSL_ENABLE_TLS_INSPECTION
 #define SSL_CTX_set_tmp_ecdh(c,k) ((void)(c), (void)(k), SHARKSSL_OSSL_UNAVAILABLE(long))
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#include <openssl/ec.h>
+#else
 #define EC_KEY_new_by_curve_name(n) ((void)(n), SHARKSSL_OSSL_UNAVAILABLE(EC_KEY*))
 #define EC_KEY_free(k) OPENSSL_free(k)
+#endif
 #endif
 #define SSL_CTX_set_tmp_dh(ctx,dh) SHARKSSL_OSSL_UNAVAILABLE(int)
 #define SSL_CTX_add_client_CA(ctx,cert) SHARKSSL_OSSL_UNAVAILABLE(int)
@@ -599,4 +603,113 @@ static inline int SharkSslOssl_SSL_get_peer_tmp_key(const SSL* ssl, EVP_PKEY** k
 }
 #endif
 #endif /* SHARKSSL_OSSL_HAS_TLS */
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+/* OpenSSL 1.1.1 values of the constants the cryptography 44 CFFI binding
+   exports. Obsolete OpenSSL options are 0 there as well. */
+#define SSL_CB_READ_ALERT (SSL_CB_ALERT | SSL_CB_READ)
+#define SSL_CB_WRITE_ALERT (SSL_CB_ALERT | SSL_CB_WRITE)
+#define SSL_CB_ACCEPT_LOOP (SSL_ST_ACCEPT | SSL_CB_LOOP)
+#define SSL_CB_ACCEPT_EXIT (SSL_ST_ACCEPT | SSL_CB_EXIT)
+#define SSL_CB_CONNECT_LOOP (SSL_ST_CONNECT | SSL_CB_LOOP)
+#define SSL_CB_CONNECT_EXIT (SSL_ST_CONNECT | SSL_CB_EXIT)
+#define SSL_ST_MASK 0x0FFF
+#define TLS_ST_BEFORE 0
+#define TLS_ST_OK 1
+#define SSL_VERIFY_CLIENT_ONCE 4
+#define TLSEXT_STATUSTYPE_ocsp 1
+#define SSL_SESS_CACHE_CLIENT 0x0001L
+#define SSL_SESS_CACHE_SERVER 0x0002L
+#define SSL_SESS_CACHE_BOTH (SSL_SESS_CACHE_CLIENT | SSL_SESS_CACHE_SERVER)
+#define SSL_SESS_CACHE_NO_AUTO_CLEAR 0x0080L
+#define SSL_SESS_CACHE_NO_INTERNAL_LOOKUP 0x0100L
+#define SSL_SESS_CACHE_NO_INTERNAL_STORE 0x0200L
+#define SSL_SESS_CACHE_NO_INTERNAL (SSL_SESS_CACHE_NO_INTERNAL_LOOKUP | SSL_SESS_CACHE_NO_INTERNAL_STORE)
+#define SSL_OP_NO_QUERY_MTU (1UL << 12)
+#define SSL_OP_COOKIE_EXCHANGE (1UL << 13)
+#define SSL_OP_TLS_ROLLBACK_BUG (1UL << 23)
+#define SSL_OP_MICROSOFT_SESS_ID_BUG 0x0UL
+#define SSL_OP_NETSCAPE_CHALLENGE_BUG 0x0UL
+#define SSL_OP_NETSCAPE_REUSE_CIPHER_CHANGE_BUG 0x0UL
+#define SSL_OP_SSLREF2_REUSE_CERT_TYPE_BUG 0x0UL
+#define SSL_OP_MICROSOFT_BIG_SSLV3_BUFFER 0x0UL
+#define SSL_OP_MSIE_SSLV2_RSA_PADDING 0x0UL
+#define SSL_OP_SSLEAY_080_CLIENT_DH_BUG 0x0UL
+#define SSL_OP_TLS_D5_BUG 0x0UL
+#define SSL_OP_TLS_BLOCK_PADDING_BUG 0x0UL
+#define SSL_OP_SINGLE_ECDH_USE 0x0UL
+#define SSL_OP_EPHEMERAL_RSA 0x0UL
+#define SSL_OP_PKCS1_CHECK_1 0x0UL
+#define SSL_OP_PKCS1_CHECK_2 0x0UL
+#define SSL_OP_NETSCAPE_CA_DN_BUG 0x0UL
+#define SSL_OP_NETSCAPE_DEMO_CIPHER_CHANGE_BUG 0x0UL
+#define SSL_READ_EARLY_DATA_ERROR 0
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Interfaces of the cryptography 44 CFFI binding. This client-only adapter
+   has no DTLS, early data, external PSK, custom extensions, OCSP stapling
+   or per-connection identities: those fail with ERR_R_UNSUPPORTED. */
+typedef int (*custom_ext_add_cb)(SSL*, unsigned int, const unsigned char**, size_t*, int*, void*);
+typedef void (*custom_ext_free_cb)(SSL*, unsigned int, const unsigned char*, void*);
+typedef int (*custom_ext_parse_cb)(SSL*, unsigned int, const unsigned char*, size_t, int*, void*);
+struct timeval;
+const SSL_METHOD* DTLS_method(void);
+const SSL_METHOD* DTLS_server_method(void);
+const SSL_METHOD* DTLS_client_method(void);
+long DTLSv1_get_timeout(SSL* ssl, struct timeval* timeout);
+long DTLSv1_handle_timeout(SSL* ssl);
+int DTLSv1_listen(SSL* ssl, BIO_ADDR* peer);
+size_t DTLS_get_data_mtu(const SSL* ssl);
+long SSL_set_mtu(SSL* ssl, long mtu);
+void SSL_CTX_set_cookie_generate_cb(SSL_CTX* ctx, int (*cb)(SSL*, unsigned char*, unsigned int*));
+void SSL_CTX_set_cookie_verify_cb(SSL_CTX* ctx, int (*cb)(SSL*, const unsigned char*, unsigned int));
+const SSL_CIPHER* SSL_CIPHER_find(SSL* ssl, const unsigned char* bytes);
+int SSL_CTX_add_client_custom_ext(SSL_CTX* ctx, unsigned int type, custom_ext_add_cb add, custom_ext_free_cb release,
+                                  void* addArg, custom_ext_parse_cb parse, void* parseArg);
+int SSL_CTX_add_server_custom_ext(SSL_CTX* ctx, unsigned int type, custom_ext_add_cb add, custom_ext_free_cb release,
+                                  void* addArg, custom_ext_parse_cb parse, void* parseArg);
+int SSL_extension_supported(unsigned int type);
+long SSL_CTX_get_session_cache_mode(SSL_CTX* ctx);
+long SSL_CTX_get_timeout(const SSL_CTX* ctx);
+void SSL_CTX_set_verify_depth(SSL_CTX* ctx, int depth);
+int SSL_CTX_get_verify_depth(const SSL_CTX* ctx);
+int SSL_CTX_set1_sigalgs_list(SSL_CTX* ctx, const char* list);
+void SSL_CTX_set_cert_cb(SSL_CTX* ctx, int (*cb)(SSL*, void*), void* arg);
+void SSL_set_cert_cb(SSL* ssl, int (*cb)(SSL*, void*), void* arg);
+void SSL_CTX_set_cert_store(SSL_CTX* ctx, X509_STORE* store);
+int SSL_CTX_set_max_early_data(SSL_CTX* ctx, uint32_t bytes);
+void SSL_CTX_set_psk_find_session_callback(SSL_CTX* ctx, int (*cb)(SSL*, const unsigned char*, size_t, SSL_SESSION**));
+void SSL_CTX_set_psk_use_session_callback(SSL_CTX* ctx, int (*cb)(SSL*, const EVP_MD*, const unsigned char**, size_t*, SSL_SESSION**));
+long SSL_CTX_set_tlsext_status_cb(SSL_CTX* ctx, int (*cb)(SSL*, void*));
+long SSL_CTX_set_tlsext_status_arg(SSL_CTX* ctx, void* arg);
+long SSL_set_tlsext_status_type(SSL* ssl, long type);
+long SSL_set_tlsext_status_ocsp_resp(SSL* ssl, unsigned char* response, int length);
+long SSL_get_tlsext_status_ocsp_resp(SSL* ssl, const unsigned char** response);
+SSL_SESSION* SSL_SESSION_new(void);
+SSL_SESSION* SSL_get_session(const SSL* ssl);
+size_t SSL_SESSION_get_master_key(const SSL_SESSION* session, unsigned char* out, size_t outLen);
+uint32_t SSL_SESSION_get_max_early_data(const SSL_SESSION* session);
+int SSL_SESSION_set1_master_key(SSL_SESSION* session, const unsigned char* key, size_t length);
+int SSL_SESSION_set_cipher(SSL_SESSION* session, const SSL_CIPHER* cipher);
+int SSL_SESSION_set_protocol_version(SSL_SESSION* session, int version);
+SSL_SESSION* d2i_SSL_SESSION(SSL_SESSION** out, const unsigned char** in, long length);
+int i2d_SSL_SESSION(SSL_SESSION* session, unsigned char** out);
+X509* SSL_get_certificate(const SSL* ssl);
+STACK_OF(X509_NAME)* SSL_get_client_CA_list(const SSL* ssl);
+STACK_OF(X509_NAME)* SSL_load_client_CA_file(const char* file);
+long SSL_get_extms_support(SSL* ssl);
+uint64_t SSL_get_options(const SSL* ssl);
+uint64_t SSL_set_options(SSL* ssl, uint64_t options);
+int SSL_want_read(const SSL* ssl);
+int SSL_want_write(const SSL* ssl);
+int SSL_renegotiate_pending(const SSL* ssl);
+long SSL_total_renegotiations(SSL* ssl);
+int SSL_use_certificate(SSL* ssl, X509* cert);
+int SSL_use_PrivateKey(SSL* ssl, EVP_PKEY* key);
+int SSL_read_early_data(SSL* ssl, void* buffer, size_t size, size_t* read);
+int SSL_write_early_data(SSL* ssl, const void* buffer, size_t size, size_t* written);
+#ifdef __cplusplus
+}
+#endif
+#endif
 #endif

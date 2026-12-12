@@ -1,8 +1,8 @@
 # Build the Mosquitto broker and clients
 
-Build an MQTT broker, a publisher and a subscriber that use SharkSSL for certificate-based TLS. You can use the same build to obtain the static client library.
+Build an MQTT broker, a publisher and a subscriber that use SharkSSL for certificate-based TLS. You can use the same build to obtain the static client library. We tested with Mosquitto 2.0.21.
 
-Extract Mosquitto 2.0.21 and install GCC and GNU Make. Run the commands from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL). Use paths without spaces. If you run this script from the full SDK, set `SHARKSSL_ROOT` to the standalone checkout.
+Extract Mosquitto and install GCC and GNU Make. Run the commands from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL). Use paths without spaces. If you run this script from the full SDK, set `SHARKSSL_ROOT` to the standalone checkout.
 
 ```sh
 bash compat/openssl/integrations/mosquitto/build.sh \
@@ -39,6 +39,6 @@ The Arm broker, publisher and subscriber use 64 KiB segment alignment. The targe
 | Publisher RAM after QoS 1 delivery | 7,536 KiB | 2,240 KiB |
 | Subscriber RAM after QoS 1 delivery | 7,440 KiB | 2,152 KiB |
 
-Both Mosquitto 2.0.21 builds used certificate-authenticated MQTT. Broker RAM was sampled after the subscriber received the message and the broker acknowledged the publisher. Client RAM was measured separately against the same reference broker, with both connections still open. The client tools each include their own static copy of the MQTT client library.
+Both Mosquitto builds used certificate-authenticated MQTT. Broker RAM was sampled after the subscriber received the message and the broker acknowledged the publisher. Client RAM was measured separately against the same reference broker, with both connections still open. The client tools each include their own static copy of the MQTT client library.
 
 The table gives stripped file sizes and median RAM from ten fresh runs per build on Debian 13. [Arm build and measurement settings](../README.md#how-to-read-the-arm-size-and-ram-figures)

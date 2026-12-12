@@ -52,8 +52,12 @@
 #ifndef SHARKSSL_OPENSSL_HOST_CONFIG_H
 #define SHARKSSL_OPENSSL_HOST_CONFIG_H
 
-/* ERR, parameters, memory BIO, EVP cipher/hash, TLS, PEM files, dispatcher BIO, and EVP_PKEY. */
+/* The dispatcher uses the BAS port in a separate project. */
+#ifdef SHARKSSL_OSSL_DISPATCHER_ONLY
 #define SHARKSSL_OSSL_COMPONENTS 0x1FF
+#else
+#define SHARKSSL_OSSL_COMPONENTS 0x17F
+#endif
 #define SHARKSSL_OSSL_ENABLE_SOCKET 1
 /* Match the native features enabled by both example build systems. */
 #define SHARKSSL_USE_SHA1 1

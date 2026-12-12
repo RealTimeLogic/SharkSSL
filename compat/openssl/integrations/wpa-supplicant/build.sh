@@ -10,9 +10,9 @@
 # ***************************************************************************
 #   PROGRAM MODULE
 #
-#   $Id: build.sh 7127 2026-12-07 23:56:57Z wini $
+#   $Id: build.sh 7159 2026-12-12 21:38:21Z wini $
 #
-#   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
+#   COPYRIGHT:  Real Time Logic LLC, 2026
 #
 #   This software is copyrighted by and is the sole property of Real
 #   Time Logic LLC.  All rights, title, ownership, or other interests in
@@ -57,8 +57,7 @@ flags=(-std=gnu99 -O2 -g -Wall -Wextra -Werror -fno-strict-aliasing -ffunction-s
 (
    cd "$stage"
    "${CC:-cc}" "${flags[@]}" -c "${native[@]}" \
-      "$adapter/src"/SharkSslOssl{Bio,BioMem,Err,EvpCipher,EvpHash,EvpKdf,GcmStream,Hash,Params,Pkey,Rand}.c \
-      "$adapter/src"/SharkSslOssl{Tls,TlsCredentials,TlsFiles,TlsIo,TlsTrace,X509}.c "$profile"/Wpa{Credentials,Tls,Trace}.c
+      "$adapter/SharkSslOpenSSL.c" "$profile"/Wpa{Credentials,Tls,Trace}.c
    "${AR:-ar}" rcs libshark-eap.a ./*.o
 )
 mv -f -- "$stage/libshark-eap.a" "$build/libshark-eap.a"

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslTls.h 7115 2026-12-07 11:27:20Z gianluca $
+ *   $Id: SharkSslOsslTls.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -87,6 +87,9 @@ typedef struct
 {
    int minVersion;
    int maxVersion;
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+   int verifyDepth;
+#endif
 #if SHARKSSL_OSSL_ENABLE_COMPAT11
    uint64_t options;
    int securityLevel;
@@ -216,6 +219,9 @@ struct SharkSslOsslX509StoreCtx
    X509* current;
    int depth;
    int error;
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+   X509* leaf; /* X509_STORE_CTX_get0_cert */
+#endif
 #if SHARKSSL_OSSL_ENABLE_CMS
    X509_STORE* store;
    STACK_OF(X509)* untrusted;
@@ -284,6 +290,9 @@ struct ssl_st
 #endif
    long verifyResult;
    volatile long references;
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+   SSL_SESSION* session; /* SSL_get_session result, owned by the connection. */
+#endif
 };
 
 #if SHARKSSL_OSSL_ENABLE_EAP

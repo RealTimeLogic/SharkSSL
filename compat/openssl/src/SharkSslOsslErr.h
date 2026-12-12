@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslErr.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslOsslErr.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -44,6 +44,9 @@
 #include <SharkSslOsslErrPort.h>
 #if !SHARKSSL_OSSL_HAS_ERR
 #error This source requires the ERR component
+#endif
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#define PROV_R_INVALID_KEY_LENGTH 105
 #endif
 /* Use at the layer that detects rejection. Callers propagate its result. */
 #define SHARKSSL_OSSL_FAIL(library, reason) (ERR_raise((library), (reason)), 0)

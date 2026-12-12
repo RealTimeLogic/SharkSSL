@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: crypto.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: crypto.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -110,6 +110,21 @@ unsigned long OpenSSL_version_num(void);
 int OPENSSL_init_crypto(unsigned long flags, const void *settings);
 #endif
 
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#define OPENSSL_CFLAGS SSLEAY_CFLAGS
+#define OPENSSL_BUILT_ON SSLEAY_BUILT_ON
+#define OPENSSL_PLATFORM SSLEAY_PLATFORM
+#define OPENSSL_DIR SSLEAY_DIR
+#endif
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#ifdef __cplusplus
+extern "C" {
+#endif
+void OPENSSL_cleanup(void);
 #ifdef __cplusplus
 }
 #endif

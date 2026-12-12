@@ -41,13 +41,9 @@ target_include_directories(app BEFORE PRIVATE ${SHARKSSL_PSA_INCLUDE_DIRS}
   ${ossl}/include ${ossl}/ports/Zephyr ${shark}/examples ${shark}/examples/openssl
   ${paho} ${CMAKE_CURRENT_BINARY_DIR})
 target_sources(app PRIVATE main.c common/runtime.c ${integration}/client.c
-  ${shark}/src/SharkSSL.c ${ossl}/transport/SharkSslOsslSocket.c
-  ${ossl}/ports/Zephyr/SharkSslOsslZephyr.c ${ossl}/ports/psa/SharkSslOsslPsaClient.c)
+  ${shark}/src/SharkSSL.c ${ossl}/SharkSslOpenSSL.c
+  ${ossl}/ports/Zephyr/SharkSslOsslZephyr.c)
 set_property(SOURCE ${integration}/client.c APPEND PROPERTY COMPILE_DEFINITIONS main=pahoExample)
-foreach(unit Err Bio BioMem Tls TlsIo X509)
-  target_sources(app PRIVATE ${ossl}/src/SharkSslOssl${unit}.c)
-endforeach()
-
 foreach(part major minor patch)
   string(TOUPPER ${part} upper)
   file(STRINGS "${paho}/../version.${part}" PROJECT_VERSION_${upper} LIMIT_COUNT 1)

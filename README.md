@@ -163,6 +163,15 @@ For firmware, use the matching platform port and cross compiler, which builds co
 
 [OpenSSL](https://openssl-library.org/) is another TLS and cryptography library with its own API. If your application already uses it, the [OpenSSL adapter](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html) lets you retain supported calls such as `SSL_connect` and `SSL_read_ex` while SharkSSL does the work underneath. It supports a [documented subset of OpenSSL interfaces](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslScope.html). Recompile your application with the adapter headers and the matching SharkSSL build. The supplied examples select the sources and settings for their target.
 
+### Choose the files for your own application
+
+The desktop projects build a library for you. When using that library, apply [its configuration header](build/SharkSSLOpenSSLConfig.h) to your callers and link the library once. For a smaller custom build, choose these settings in your own project.
+
+1. Put `compat/openssl/include` ahead of system OpenSSL headers. Compile [SharkSslOpenSSL.c](compat/openssl/SharkSslOpenSSL.c) as C.
+2. Define `SHARKSSL_OSSL_COMPONENTS` for the adapter and all callers. Choose `0x05` for memory buffers, `0x13` for hashes, `0x25` for TLS with credentials in memory or `0x65` for TLS with file loading. The default `0xFF` includes the socket dispatcher. See the [component bits and dependencies](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslBuild.html#SharkSslOpenSslBuild_choose_components).
+3. For crypto or TLS, add [src/SharkSSL.c](src/SharkSSL.c) once, with the matching platform headers and native settings. Memory buffers alone need no native library. For TLS over a connected socket, also define `SHARKSSL_OSSL_ENABLE_SOCKET=1`. Follow the [TLS example](examples/openssl/SharkSslOsslTlsExample.c) for startup and peer verification.
+4. Rebuild all objects after changing the mask. If you use the dispatcher, keep the separate compile settings in the [Makefile](build/Makefile) for its platform code.
+
 ### The Paho MQTT C Example
 
 The [Paho MQTT C example](compat/openssl/integrations/paho-mqtt/README.md) runs the **unmodified Eclipse Paho MQTT C client** on Windows, Linux and Zephyr. Windows and Linux use SharkSSL's native cryptography. On NXP's FRDM-RW612, [Trusted Firmware-M (TF-M)](https://www.trustedfirmware.org/projects/tf-m/) provides the PSA Crypto service. The chip's Arm TrustZone hardware isolates that service from Zephyr. The FRDM-RW612 example was tested with [Zephyr SDK 1.0.0](https://github.com/zephyrproject-rtos/sdk-ng/releases/tag/v1.0.0) and the TF-M 2.2.2 revision pinned by [NXP's `nxp-v4.4.1.1` workspace](https://github.com/nxp-zephyr/nxp-zsdk/releases/tag/nxp-v4.4.1.1). The example includes the adapter settings and platform integration. Follow the instructions for your target, then use the supplied Python subscriber to watch the publisher's numbered messages.

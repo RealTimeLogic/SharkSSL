@@ -1,8 +1,10 @@
 # Build the RAUC offline bundle reader
 
-<!-- $Id: README.md 7127 2026-12-07 23:56:57Z wini $ -->
+<!-- $Id: README.md 7159 2026-12-12 21:38:21Z wini $ -->
 
-Extract RAUC 1.13. Install a C compiler, binutils, pkg-config, Meson, Ninja,
+The RAUC reader checks a firmware bundle before installation. We tested with RAUC 1.13.
+
+Extract the RAUC sources. Install a C compiler, binutils, pkg-config, Meson, Ninja,
 GLib and GIO development files (including gio-unix and `gdbus-codegen`), and the SquashFS tools.
 
 ```sh
@@ -52,6 +54,6 @@ Copy `$out/rauc` into the device image. The Arm executable uses 64 KiB segment a
 | Stripped `rauc` bundle reader | 6,309,528 bytes | 466,856 bytes |
 | Peak RAM during verified bundle inspection | 10,896 KiB | 6,288 KiB |
 
-Both RAUC 1.13 readers ran `rauc info` on the same signed plain-format bundle. Each verified the detached CMS signature against the trusted release root and printed the expected manifest. RAM is the median peak from process start through successful exit.
+Both RAUC readers ran `rauc info` on the same signed plain-format bundle. Each verified the detached CMS signature against the trusted release root and printed the expected manifest. RAM is the median peak from process start through successful exit.
 
 The table gives stripped file sizes and median RAM from ten fresh runs per build on Debian 13. [Arm build and measurement settings](../README.md#how-to-read-the-arm-size-and-ram-figures)

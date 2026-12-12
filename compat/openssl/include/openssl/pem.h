@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: pem.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: pem.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -82,6 +82,20 @@ STACK_OF(X509_INFO) *PEM_X509_INFO_read_bio(BIO *bio, STACK_OF(X509_INFO) *stack
 #define PEM_read_bio_X509_CRL(b,out,cb,arg) SHARKSSL_OSSL_UNAVAILABLE(X509_CRL*)
 #endif
 
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+#ifdef __cplusplus
+extern "C" {
+#endif
+int PEM_write_bio_PUBKEY(BIO* bio, EVP_PKEY* key);
+int PEM_write_bio_ECPrivateKey(BIO* bio, const EC_KEY* key, const EVP_CIPHER* cipher, const unsigned char* password,
+                               int passwordLength, pem_password_cb* callback, void* arg);
+X509_REQ* PEM_read_bio_X509_REQ(BIO* bio, X509_REQ** out, pem_password_cb* cb, void* arg);
+int PEM_write_bio_X509_REQ(BIO* bio, X509_REQ* req);
+int PEM_write_bio_X509_CRL(BIO* bio, X509_CRL* crl);
 #ifdef __cplusplus
 }
 #endif

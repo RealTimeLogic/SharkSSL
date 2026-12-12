@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslCryptoExample.c 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: SharkSslOsslCryptoExample.c 7159 2026-12-12 21:38:21Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -35,15 +35,8 @@
 
 /* [crypto-example] */
 /*
- * Hash a message with SHA-256, authenticate it with a hash-based message
- * authentication code (HMAC), and derive key bytes with the HMAC-based key
- * derivation function (HKDF). EVP is the OpenSSL-style high-level interface
- * used for these operations.
- *
- * What you learn: select an algorithm, configure its working context, check
- * output lengths and release both objects. The examples distinguish a hash
- * from authentication with a shared secret and a key derived for one purpose.
- * Fixed keys and printed results are demonstration data, not application keys.
+ * Compare SHA-256, HMAC and HKDF using fixed inputs. The program prints
+ * the derived key, so use test data only.
  */
 /* OpenSSL compatibility guide for SharkSSL
  * https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html

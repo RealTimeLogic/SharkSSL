@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslGcmStream.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: SharkSslOsslGcmStream.h 7159 2026-12-12 21:38:21Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -60,6 +60,10 @@ typedef struct
    U64 aadLength;
    U64 textLength;
    U8 counter[16];
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+   U8 initialLow[4]; /* inc32 leaves the first twelve bytes of J0 intact. */
+   U8 tagLength;
+#endif
    U8 hash[16];
    U8 pending[16];
    U8 stream[16];
@@ -76,6 +80,9 @@ extern "C" {
    Partial overlap is unsupported; exact in-place payload updates are valid.
    Decrypted update output is unauthenticated until finish succeeds. */
 int SharkSslOsslGcmStream_init(SharkSslOsslGcmStream*, const U8*, size_t, const U8[12], int);
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+int SharkSslOsslGcmStream_initIV(SharkSslOsslGcmStream*, const U8*, size_t, const U8*, size_t, int);
+#endif
 int SharkSslOsslGcmStream_aad(SharkSslOsslGcmStream*, const U8*, size_t);
 int SharkSslOsslGcmStream_update(SharkSslOsslGcmStream*, const U8*, U8*, size_t);
 /* Encrypt writes tag; decrypt compares expected and does not write tag.

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslHash.h 7108 2026-12-06 13:55:16Z gianluca $
+ *   $Id: SharkSslOsslHash.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -93,6 +93,8 @@ struct SharkSslOsslPkeyCtx
 {
 #if SHARKSSL_OSSL_ENABLE_X25519
    enum SharkSslOsslX25519Operation x25519;
+#endif
+#if SHARKSSL_OSSL_ENABLE_X25519 || defined(SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL)
    EVP_PKEY* peer;
 #endif
    EVP_PKEY* key;
@@ -104,6 +106,12 @@ struct SharkSslOsslPkeyCtx
    int saltLen;
    const EVP_MD* md;  /* Canonical static descriptors survive copies and resets. */
    const EVP_MD* mgf;
+#endif
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+   /* RSA encryption: OAEP digest and label, owned when ctx->owned. */
+   const EVP_MD* oaepMd;
+   U8* label;
+   size_t labelLength;
 #endif
 };
 struct SharkSslOsslMdCtx

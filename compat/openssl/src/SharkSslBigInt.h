@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslBigInt.h 7107 2026-12-06 13:36:20Z gianluca $
+ *   $Id: SharkSslBigInt.h 7131 2026-12-08 18:59:13Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -320,7 +320,7 @@ void    SharkSslBigInt_modulo_(SharkSslBigInt *dividend, const SharkSslBigInt *m
                                SharkSslBigIntWord *tmpBuf);
 
 int     SharkSslBigInt_modulo(SharkSslBigInt *dividend, const SharkSslBigInt *mod);
-#if SHARKSSL_ENABLE_RSA
+#if (SHARKSSL_ENABLE_RSA || SHARKSSL_ENABLE_ECCKEY_CREATE)
 /* Each scratch array has mod->len + 1 words. Inputs are nonnegative, independent,
    and padded to their fixed widths. The modulus may be even. */
 void    SharkSslBigInt_moduloRSACT(SharkSslBigInt *o, const SharkSslBigInt *mod,

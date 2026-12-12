@@ -1,10 +1,10 @@
 # Build the strongSwan X25519 plugin
 
-<!-- $Id: README.md 7127 2026-12-07 23:56:57Z wini $ -->
+<!-- $Id: README.md 7159 2026-12-12 21:38:21Z wini $ -->
 
-Build the SharkSSL X25519 key exchange plugin for strongSwan 5.9.14. The plugin uses strongSwan's upstream X25519 implementation and registers it under the name `sharkssl`. Other strongSwan plugins provide authentication, certificate handling and the remaining IKEv2 algorithms.
+Build the SharkSSL X25519 key exchange plugin for strongSwan. The plugin uses strongSwan's upstream X25519 implementation and registers it under the name `sharkssl`. Other strongSwan plugins provide authentication, certificate handling and the remaining IKEv2 algorithms. We tested with strongSwan 5.9.14.
 
-Install GCC, GNU Make, binutils, GNU tar with bzip2 and the GMP development package. Pass the release archive and a new directory under an existing parent.
+Install GCC, GNU Make, binutils, GNU tar with bzip2 and the GMP development package. Pass your `.tar.bz2` release archive and a new directory under an existing parent.
 
 ```sh
 mkdir -p "$HOME/build"
@@ -36,6 +36,6 @@ The `$out/install` tree contains the Arm build of `charon`, `swanctl`, `libstron
 | Stripped X25519 plugin | 5,844,976 bytes | 133,312 bytes |
 | Initiator RAM with the IPsec tunnel active | 9,472 KiB | 5,440 KiB |
 
-Both plugins registered only the upstream strongSwan 5.9.14 X25519 exchange and ran in the same `charon` daemon. The initiator and peer authenticated with RSA, established an IKEv2/IPsec security association and exchanged data in both directions. RAM covers the initiator after the transfer. The plugin sizes apply to this X25519 profile.
+Both plugins registered only the upstream strongSwan X25519 exchange and ran in the same `charon` daemon. The initiator and peer authenticated with RSA, established an IKEv2/IPsec security association and exchanged data in both directions. RAM covers the initiator after the transfer. The plugin sizes apply to this X25519 profile.
 
 The table gives stripped file sizes and median RAM from ten fresh runs per build on Debian 13. [Arm build and measurement settings](../README.md#how-to-read-the-arm-size-and-ram-figures)

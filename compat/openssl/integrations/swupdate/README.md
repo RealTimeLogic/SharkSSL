@@ -1,6 +1,8 @@
 # Build SWUpdate with RSA signature verification
 
-Build SWUpdate commit `0a76c81d` to verify raw RSA signatures on firmware updates. Use a Linux C compiler, GNU Make, the tools required by SWUpdate's configuration system, and development files for your selected handlers. The raw-file build uses libconfig, json-c, zlib and libubootenv.
+Build SWUpdate to verify raw RSA signatures on firmware updates. We tested with SWUpdate commit `0a76c81d` and libubootenv 0.3.6.
+
+Use a Linux C compiler, GNU Make, the tools required by SWUpdate's configuration system, and development files for your selected handlers. The raw-file build uses libconfig, json-c, zlib and libubootenv.
 
 1. From the SharkSSL root, build a hosted adapter prefix in a new directory.
 2. In a fresh SWUpdate source tree, configure the OpenSSL backend, signed images, raw RSA signatures, hash verification and the raw file handler. The configuration symbols are `CONFIG_SSL_IMPL_OPENSSL`, `CONFIG_SIGNED_IMAGES`, `CONFIG_SIGALG_RAWRSA`, `CONFIG_HASH_VERIFY` and `CONFIG_RAW`. Leave CMS, RSA-PSS and encrypted images disabled for this profile.
@@ -24,7 +26,7 @@ The executable is `swupdate` in the upstream tree. Install it with the target li
 
 ## Cross-compile for 64-bit Arm
 
-Set up the target compiler, pkg-config and `CROSS` using the [Linux toolchain guide](../README.md). Install development headers and libraries for libconfig, json-c, zlib and libubootenv in the target sysroot. The build used libubootenv 0.3.6. Version 0.3.2 lacks the namespace and configuration APIs used by this SWUpdate revision. Use headers and libraries from the same version.
+Set up the target compiler, pkg-config and `CROSS` using the [Linux toolchain guide](../README.md). Install development headers and libraries for libconfig, json-c, zlib and libubootenv in the target sysroot. Use matching libubootenv headers and libraries that provide the namespace and configuration functions your SWUpdate release calls.
 
 From the SharkSSL root, build the adapter for Arm or set `prefix` to an existing Arm hosted adapter. Use a freshly extracted SWUpdate tree for the following minimal raw-file configuration.
 

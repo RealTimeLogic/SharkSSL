@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: x509.h 7111 2026-12-06 22:04:33Z wini $
+ *   $Id: x509.h 7156 2026-12-12 08:46:15Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -206,6 +206,109 @@ ASN1_TYPE* X509_ATTRIBUTE_get0_type(X509_ATTRIBUTE* attr, int index);
 }
 #endif
 
+#endif
+
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+/* Types named by the cryptography 44 CFFI binding. */
+struct stack_st_X509_EXTENSION;
+struct stack_st_X509_REVOKED;
+typedef STACK_OF(X509_EXTENSION) X509_EXTENSIONS;
+typedef void (*sk_X509_EXTENSION_freefunc)(X509_EXTENSION*);
+#endif
+
+#ifdef SHARKSSL_OSSL_CRYPTOGRAPHY_WHEEL
+/* Interfaces of the cryptography 44 CFFI binding. X509 objects are immutable
+   snapshots of parsed certificates: interfaces that build or modify
+   certificates, requests and CRLs fail with ERR_R_UNSUPPORTED, see
+   integrations/cryptography/README.md. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+X509* X509_new(void);
+X509* X509_dup(X509* cert);
+X509* d2i_X509(X509** out, const unsigned char** in, long length);
+int X509_set_version(X509* cert, long version);
+int X509_set_pubkey(X509* cert, EVP_PKEY* key);
+int X509_set_serialNumber(X509* cert, ASN1_INTEGER* serial);
+int X509_set_subject_name(X509* cert, X509_NAME* name);
+int X509_set_issuer_name(X509* cert, X509_NAME* name);
+int X509_sign(X509* cert, EVP_PKEY* key, const EVP_MD* md);
+int X509_add_ext(X509* cert, X509_EXTENSION* ext, int location);
+int X509_get_ext_count(const X509* cert);
+ASN1_TIME* X509_gmtime_adj(ASN1_TIME* value, long adjust);
+ASN1_TIME* X509_getm_notBefore(const X509* cert);
+ASN1_TIME* X509_getm_notAfter(const X509* cert);
+const X509_ALGOR* X509_get0_tbs_sigalg(const X509* cert);
+void X509_ALGOR_get0(const ASN1_OBJECT** object, int* type, const void** value, const X509_ALGOR* algorithm);
+X509_EXTENSION* X509_EXTENSION_dup(X509_EXTENSION* ext);
+void X509_EXTENSION_free(X509_EXTENSION* ext);
+ASN1_OBJECT* X509_EXTENSION_get_object(X509_EXTENSION* ext);
+ASN1_OCTET_STRING* X509_EXTENSION_get_data(X509_EXTENSION* ext);
+int X509_EXTENSION_get_critical(const X509_EXTENSION* ext);
+X509_NAME* X509_NAME_new(void);
+void X509_NAME_free(X509_NAME* name);
+void X509_NAME_ENTRY_free(X509_NAME_ENTRY* entry);
+int X509_NAME_add_entry_by_NID(X509_NAME* name, int nid, int type, const unsigned char* bytes,
+                               int length, int location, int set);
+X509_NAME_ENTRY* X509_NAME_delete_entry(X509_NAME* name, int location);
+unsigned long X509_NAME_hash(X509_NAME* name);
+X509_NAME* d2i_X509_NAME(X509_NAME** out, const unsigned char** in, long length);
+STACK_OF(X509_NAME)* sk_X509_NAME_new_null(void);
+void sk_X509_NAME_free(STACK_OF(X509_NAME)* stack);
+X509_NAME* sk_X509_NAME_value(const STACK_OF(X509_NAME)* stack, int index);
+X509_EXTENSIONS* sk_X509_EXTENSION_new_null(void);
+int sk_X509_EXTENSION_num(const X509_EXTENSIONS* stack);
+X509_EXTENSION* sk_X509_EXTENSION_value(const X509_EXTENSIONS* stack, int index);
+int sk_X509_EXTENSION_push(X509_EXTENSIONS* stack, X509_EXTENSION* ext);
+void sk_X509_EXTENSION_free(X509_EXTENSIONS* stack);
+void sk_X509_EXTENSION_pop_free(X509_EXTENSIONS* stack, sk_X509_EXTENSION_freefunc release);
+X509_REQ* X509_REQ_new(void);
+void X509_REQ_free(X509_REQ* req);
+int X509_REQ_set_version(X509_REQ* req, long version);
+long X509_REQ_get_version(const X509_REQ* req);
+int X509_REQ_set_pubkey(X509_REQ* req, EVP_PKEY* key);
+EVP_PKEY* X509_REQ_get_pubkey(X509_REQ* req);
+X509_NAME* X509_REQ_get_subject_name(const X509_REQ* req);
+int X509_REQ_sign(X509_REQ* req, EVP_PKEY* key, const EVP_MD* md);
+int X509_REQ_verify(X509_REQ* req, EVP_PKEY* key);
+int X509_REQ_print_ex(BIO* bio, X509_REQ* req, unsigned long nameFlags, unsigned long skip);
+int X509_REQ_add_extensions(X509_REQ* req, X509_EXTENSIONS* extensions);
+X509_EXTENSIONS* X509_REQ_get_extensions(X509_REQ* req);
+int i2d_X509_REQ_bio(BIO* bio, X509_REQ* req);
+X509_REQ* d2i_X509_REQ_bio(BIO* bio, X509_REQ** out);
+X509_REVOKED* X509_REVOKED_new(void);
+void X509_REVOKED_free(X509_REVOKED* revoked);
+X509_REVOKED* X509_REVOKED_dup(X509_REVOKED* revoked);
+int X509_REVOKED_set_serialNumber(X509_REVOKED* revoked, ASN1_INTEGER* serial);
+int X509_REVOKED_set_revocationDate(X509_REVOKED* revoked, ASN1_TIME* date);
+const ASN1_INTEGER* X509_REVOKED_get0_serialNumber(const X509_REVOKED* revoked);
+const ASN1_TIME* X509_REVOKED_get0_revocationDate(const X509_REVOKED* revoked);
+int X509_REVOKED_get_ext_count(const X509_REVOKED* revoked);
+X509_EXTENSION* X509_REVOKED_get_ext(const X509_REVOKED* revoked, int index);
+X509_EXTENSION* X509_REVOKED_delete_ext(X509_REVOKED* revoked, int index);
+int X509_REVOKED_add1_ext_i2d(X509_REVOKED* revoked, int nid, void* value, int critical, unsigned long flags);
+int sk_X509_REVOKED_num(const STACK_OF(X509_REVOKED)* stack);
+X509_REVOKED* sk_X509_REVOKED_value(const STACK_OF(X509_REVOKED)* stack, int index);
+X509_CRL* X509_CRL_new(void);
+X509_CRL* d2i_X509_CRL_bio(BIO* bio, X509_CRL** out);
+int i2d_X509_CRL_bio(BIO* bio, X509_CRL* crl);
+int X509_CRL_add0_revoked(X509_CRL* crl, X509_REVOKED* revoked);
+int X509_CRL_print(BIO* bio, X509_CRL* crl);
+int X509_CRL_set_issuer_name(X509_CRL* crl, X509_NAME* name);
+int X509_CRL_set_version(X509_CRL* crl, long version);
+int X509_CRL_set1_lastUpdate(X509_CRL* crl, const ASN1_TIME* value);
+int X509_CRL_set1_nextUpdate(X509_CRL* crl, const ASN1_TIME* value);
+int X509_CRL_sign(X509_CRL* crl, EVP_PKEY* key, const EVP_MD* md);
+int X509_CRL_sort(X509_CRL* crl);
+X509_NAME* X509_CRL_get_issuer(const X509_CRL* crl);
+STACK_OF(X509_REVOKED)* X509_CRL_get_REVOKED(X509_CRL* crl);
+int i2d_PUBKEY_bio(BIO* bio, EVP_PKEY* key);
+EVP_PKEY* d2i_PUBKEY_bio(BIO* bio, EVP_PKEY** out);
+int i2d_PrivateKey_bio(BIO* bio, EVP_PKEY* key);
+EVP_PKEY* d2i_PrivateKey_bio(BIO* bio, EVP_PKEY** out);
+#ifdef __cplusplus
+}
+#endif
 #endif
 
 #endif

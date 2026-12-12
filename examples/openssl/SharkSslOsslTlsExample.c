@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslTlsExample.c 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: SharkSslOsslTlsExample.c 7159 2026-12-12 21:38:21Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -35,18 +35,10 @@
 
 /* [tls-example] */
 /*
- * Run a Transport Layer Security (TLS) client and server in one process.
- * Memory BIOs, input/output queues for encrypted bytes, replace the network.
- * Supply the server certificate, matching private key, trusted certificate
- * authority (CA) certificate and expected server name on the command line.
- * Firmware can call SharkSslOsslTlsExample_run with configured contexts;
- * define SHARKSSL_OSSL_EXAMPLE_NO_MAIN when compiling this source for it.
- *
- * What you learn: configure identity and trust, verify the server's name,
- * drive both sides of a handshake, retry incomplete operations, exchange
- * messages and close TLS cleanly. Each SSL object owns its attached BIOs.
- * The bounded loops demonstrate the call sequence; they are not a network
- * event loop or a timeout policy.
+ * Run both ends of a TLS connection in memory. The client checks the
+ * server's certificate and hostname before either side sends a message.
+ * Define SHARKSSL_OSSL_EXAMPLE_NO_MAIN to call SharkSslOsslTlsExample_run
+ * with your own client and server contexts.
  */
 /* OpenSSL compatibility guide for SharkSSL
  * https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSsl.html
