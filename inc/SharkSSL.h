@@ -2960,25 +2960,27 @@ typedef int (*sharkssl_rngfunc)(void *handle, U8 *ptr, U16 len);
      be saved to RAM or Flash by saving the returned allocated number
      of bytes starting at the address pointed to by 'privKey'
 
-    Note: the key must be saved after creating it if the key must
-    be persistent. 
-    The following example shows how to create and save a key.
+    For a new device certificate, we recommend P-384. Enable
+    SHARKSSL_ECC_USE_SECP384R1 in the build that creates the key.
+
+    To keep the key, save exactly that many bytes from *privKey. In this
+    example your application supplies storePrivateKey. It copies the bytes
+    to protected storage and returns zero on success. The caller owns the
+    returned key and must release it with SharkSslECCKey_free.
+
     \code
     SharkSslECCKey createAndSaveKey(const char *filename)
     {
-      SharkSslECCKey privKey;
-      int len = SharkSslECCKey_create(&privKey, SHARKSSL_EC_CURVE_ID_SECP256R1,0,0);
-      if(len > 0)
-      {
-         FILE *fp = fopen(filename, "w");
-         if(fp)
-         {
-            fwrite(privKey, sizeof(U8), len, fp);
-            fclose(fp);
-            return privKey;
-         }
-      }
-      return 0;
+       SharkSslECCKey privKey;
+       int len = SharkSslECCKey_create(&privKey, SHARKSSL_EC_CURVE_ID_SECP384R1);
+       if (len <= 0)
+          return NULL;
+       if (storePrivateKey(filename, privKey, len) != 0)
+       {
+          SharkSslECCKey_free(privKey);
+          return NULL;
+       }
+       return privKey;
     }
     \endcode
  */

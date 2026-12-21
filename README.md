@@ -19,6 +19,8 @@ The [certificate management guide](https://realtimelogic.com/ba/doc/en/C/shark/c
 - A **certificate authority (CA)** signs certificates. Your application decides which authorities to trust. A **certificate chain** links the server's certificate through its issuers to a trusted authority.
 - **Mutual TLS (mTLS)** adds a client certificate so the server can verify the client's identity too.
 
+For new device and CA certificates, we recommend **P-384**. Pair it with SHA-384 when signing a request or certificate. Ask your CA which chain it supplies so you can check that your clients trust every issuer. See [choosing a signing key](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslIssuance.html#shark_issuance_keys).
+
 To give a device its own identity, use SharkSSL to create a certificate signing request (CSR) for the device's public key. The issuer approves the requested names and uses SharkSSL's optional signing API to issue a TLS client or server certificate. The device can then check the key, names, issuer, and validity dates before installing the certificate. [Certificate request and issuance example](examples/CSR.c)
 
 **An encrypted connection still needs an identity check.** Before sending sensitive data, a client must check certificate trust and the expected server name. Certificate validity checks also require the correct device time and date to be enabled. See the [certificate tutorial](https://realtimelogic.com/articles/Certificate-Management-for-Embedded-Systems) for an introduction, and the management guide for SharkSSL's configuration and trust-checking functions.

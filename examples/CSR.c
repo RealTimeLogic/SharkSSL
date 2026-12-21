@@ -201,8 +201,9 @@ const char *privRSAKeyPEM2048 =
 
 
 #if SHARKSSL_USE_ECC
-/* example ECC key (FIPS curve)
- * generation: openssl ecparam -genkey -name secp256r1 -noout
+/* Fixed P-256 sample for the key import example. For a new device,
+ * see the P-384 key generation example below.
+ * This sample was generated with: openssl ecparam -genkey -name secp256r1 -noout
  */
 #if (!SHARKSSL_ECC_USE_SECP256R1)
 #error SHARKSSL_ECC_USE_SECP256R1 must be set to 1
@@ -1801,7 +1802,14 @@ int main(int argc, char **argv)
    #if SHARKSSL_USE_ECC
    SharkSslKey privKeyECC;
    #if SHARKSSL_ENABLE_ECCKEY_CREATE
-   int klen_ECC; 
+   #if SHARKSSL_ECC_USE_SECP384R1 && SHARKSSL_USE_SHA_384
+   const U16 deviceCurve = SHARKSSL_EC_CURVE_ID_SECP384R1;
+   const U8 requestHash = SHARKSSL_HASHID_SHA384;
+   #else
+   /* Keep the example usable in builds limited to the P-256 sample. */
+   const U16 deviceCurve = SHARKSSL_EC_CURVE_ID_SECP256R1;
+   const U8 requestHash = SHARKSSL_HASHID_SHA256;
+   #endif
    #endif
    #endif
 
@@ -1925,15 +1933,14 @@ int main(int argc, char **argv)
 
 
    #if SHARKSSL_ENABLE_ECCKEY_CREATE
-   /* dynamically create an EC private key 
-    * binary format: "klen_ECC" bytes from "privKeyECC"
-    * ----------------------------------------------------
-    * in the following function
-    * SHARKSSL_EC_CURVE_ID_SECP256R1 can be replaced with:
-    * SHARKSSL_EC_CURVE_ID_SECP384R1
-    * SHARKSSL_EC_CURVE_ID_SECP521R1
-    */       
-   klen_ECC = SharkSslECCKey_create(&privKeyECC, SHARKSSL_EC_CURVE_ID_SECP256R1);
+   /* Generate a separate device key. For new devices, we recommend
+    * P-384 with SHA-384 for the certificate signing request.
+    */
+   if (SharkSslECCKey_create(&privKeyECC, deviceCurve) <= 0)
+   {
+      printf("Cannot create the device key.\n");
+      return 1;
+   }
 
    #if SHARKSSL_ENABLE_ASN1_KEY_CREATION
    SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
@@ -1946,18 +1953,19 @@ int main(int argc, char **argv)
    SharkSslASN1Create_constructor(&asn, buf, sizeof(buf));
    if (!SharkSslASN1Create_CSR(&asn,
                               privKeyECC,
-                              SHARKSSL_HASHID_SHA256,
+                              requestHash,
                               &subject,
                               (char*)subjAltNames,
                               &keyUsage,
                               &nsCertType))
    {
-      printf("CSR with dynamic ECC key succesfully created:\n\n");
+      printf("CSR with dynamic ECC key successfully created:\n\n");
       csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
       printOutCSR(csrData, csrDataLen);
 
       #if SHARKSSL_ENABLE_CSR_SIGNING
-      signCSR("ECD-EC", csrData, csrDataLen, sharkSslECCertCA_RTL, privKeyECC, SHARKSSL_HASHID_SHA256); 
+      /* The bundled CA signs the certificate with its own P-256 key. */
+      signCSR("ECD-EC", csrData, csrDataLen, sharkSslECCertCA_RTL, privKeyECC, SHARKSSL_HASHID_SHA256);
       #endif
    }
    else
