@@ -1,8 +1,13 @@
 # Build the RAUC offline bundle reader
 
-<!-- $Id: README.md 7159 2026-12-12 21:38:21Z wini $ -->
+<!-- $Id: README.md 7224 2026-12-19 17:40:47Z wini $ -->
 
-The RAUC reader checks a firmware bundle before installation. We tested with RAUC 1.13.
+The RAUC reader checks a firmware bundle before installation. The example uses RAUC 1.13.
+
+A bundle contains the update and its manifest. The Cryptographic Message
+Syntax (CMS) signature is detached, so it sits outside the signed content.
+The reader uses the authorities in your keyring to authenticate the signer
+without opening a TLS connection. See \ref shark_basics_trust and \ref shark_basics_crypto for trust and signature checks.
 
 Extract the RAUC sources. Install a C compiler, binutils, pkg-config, Meson, Ninja,
 GLib and GIO development files (including gio-unix and `gdbus-codegen`), and the SquashFS tools.

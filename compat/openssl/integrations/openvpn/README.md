@@ -1,8 +1,13 @@
 # Build the OpenVPN client
 
-<!-- $Id: README.md 7159 2026-12-12 21:38:21Z wini $ -->
+<!-- $Id: README.md 7224 2026-12-19 17:40:47Z wini $ -->
 
-This client uses a certificate to authenticate with the VPN server. We tested with OpenVPN 2.6.13.
+This client uses a certificate to authenticate with the VPN server. The example uses OpenVPN 2.6.13.
+
+A virtual private network (VPN) carries packets through a protected tunnel.
+OpenVPN uses TLS for the control connection and negotiates protection
+separately for the data channel. The kernel's TUN interface passes packets
+between the application and the operating system. See \ref shark_basics_trust for client and server certificates.
 
 Extract the OpenVPN sources. Install GCC, GNU Make, binutils, pkg-config,
 iproute2 and the libcap-ng development package.

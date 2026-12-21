@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: selib.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: selib.c 7186 2026-12-14 19:18:18Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -302,7 +302,8 @@ SharkSslCon_handleError(
 
 static int
 seSec_readOrHandshake(
-   SharkSslCon *s, SOCKET* sock, U8 **buf, U32 timeout, const char* commonName)
+   SharkSslCon *s, SOCKET* sock, U8 **buf, U32 timeout, const char* commonName,
+   U32 (*remaining)(void*), void* ctx)
 {
    SharkSslCon_RetVal retVal;
    int nb, readLen = 0;
@@ -314,6 +315,7 @@ seSec_readOrHandshake(
       switch (retVal = SharkSslCon_decrypt(s, (U16)readLen))
       {
          case SharkSslCon_NeedMoreData:
+            if(remaining && !(timeout = remaining(ctx))) return 0;
             readLen = se_recv(sock, (void*)SharkSslCon_getBuf(s),
                               SharkSslCon_getBufLen(s), timeout);
             if (readLen <= 0)
@@ -397,7 +399,7 @@ seSec_handshake(
       SharkSslCon_setSNI(s, commonName, (U16)strlen(commonName)); 
    }
    #endif
-   return seSec_readOrHandshake(s, sock, NULL, timeout, commonName);
+   return seSec_readOrHandshake(s, sock, NULL, timeout, commonName, NULL, NULL);
 }
 
 
@@ -441,7 +443,16 @@ seSec_close(SharkSslCon *s, SOCKET *sock)
 int
 seSec_read(SharkSslCon *s, SOCKET* sock, U8 **buf, U32 timeout)
 {
-   return seSec_readOrHandshake(s, sock, buf, timeout, 0);
+   return seSec_readOrHandshake(s, sock, buf, timeout, 0, NULL, NULL);
+}
+
+/* Recheck a caller's budget even when TLS needs several transport reads. */
+int
+seSec_readDeadline(SharkSslCon *s, SOCKET* sock, U8 **buf,
+                   U32 (*remaining)(void*), void* ctx)
+{
+   if(!remaining || !buf) return -1;
+   return seSec_readOrHandshake(s, sock, buf, 0, NULL, remaining, ctx);
 }
 
 

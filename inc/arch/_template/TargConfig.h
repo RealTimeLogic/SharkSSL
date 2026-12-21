@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: TargConfig.h 7184 2026-12-14 07:52:58Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -95,7 +95,8 @@ typedef signed   long long S64;
 typedef U8 BaBool;
 
 
-/* Application clock: advancing seconds, with UTC Unix time required when
+/**
+ * Application clock: advancing seconds, with UTC Unix time required when
  * SHARKSSL_CHECK_DATE is enabled. Repeated reads must not advance the clock.
  * Supply this function, or define baGetUnixTime before including this header
  * to map it to an application-declared function with the same contract.

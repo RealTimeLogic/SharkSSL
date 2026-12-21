@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SeCtx.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SeCtx.c 7186 2026-12-14 19:18:18Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2014 - 2026
  *
@@ -96,7 +96,7 @@ SeCtx_saveStackOrSwitchContext(SeCtx* o, U8 switchContext)
 
 #ifdef DYNAMIC_SE_CTX
 void
-SeCtx_constructor(SeCtx* o, SeCtxTask* t)
+SeCtx_constructor(SeCtx* o, SeCtxTask t)
 {
    baAssert(sizeof(int) >= sizeof(void*));
    memset(o, 0, sizeof(SeCtx));

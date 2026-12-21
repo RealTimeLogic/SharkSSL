@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: ZipFileSystem.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: ZipFileSystem.c 7186 2026-12-14 19:18:18Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -106,17 +106,24 @@ static int
 fetchZipPage(void* hndl, MST* mst, U8* path)
 {
    CentralDirIterator iter;
-   U8* ptr=0;
+   size_t len;
    ZipFileSystem* zfs = (ZipFileSystem*)hndl;
-   CentralDirIterator_constructor(&iter, &zfs->zc);
    if(*path == '/') path++;
-   if(!*path || ((ptr=(U8*)strrchr((char*)path, '/')) !=0 && !ptr[1]))
+   len = strlen((const char*)path);
+   if(!len || path[len-1] == '/')
    {
-      ptr=MST_getSendBufPtr(mst);
-      strcpy((char*)ptr, (char*)path);
-      strcat((char*)ptr, "index.html");
-      path=ptr;
+      static const U8 indexName[] = "index.html";
+      size_t capacity = MST_getSendBufSize(mst);
+      U8* dest;
+      /* Include the terminator. Refuse the entire name before writing. */
+      if(capacity < sizeof(indexName) || len > capacity - sizeof(indexName))
+         return 0;
+      dest = MST_getSendBufPtr(mst);
+      memcpy(dest, path, len);
+      memcpy(dest + len, indexName, sizeof(indexName));
+      path = dest;
    }
+   CentralDirIterator_constructor(&iter, &zfs->zc);
    do 
    {
       ZipFileHeader* zfh = CentralDirIterator_getElement(&iter);

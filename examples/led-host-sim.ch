@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: led-host-sim.ch 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: led-host-sim.ch 7186 2026-12-14 19:18:18Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2021 - 2026
  *
@@ -50,6 +50,56 @@
 #endif
 
 #include <stdio.h>
+
+#ifdef MS_LED_SERVER
+#ifndef USE_ZIP_FILE
+#include <limits.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+/* Only the installed demo assets can be requested. Never turn a request
+ * target into a filename or place it in the transport's send buffer. */
+static int
+fetchPage(void* hndl, MST* mst, U8* path)
+{
+   const char* url = (const char*)path;
+   size_t n = strcspn(url, "?");
+   const char* file;
+   FILE* fp;
+   struct stat info;
+   int len, capacity = MST_getSendBufSize(mst);
+   U8* buf = MST_getSendBufPtr(mst);
+   (void)hndl;
+
+   if((n == 1 && url[0] == '/') ||
+      (n == 11 && !memcmp(url, "/index.html", 11)))
+      file = "www/Led/index.html";
+   else
+      return 0;
+
+#ifdef _WIN32
+   if((GetFileAttributesA(file) & FILE_ATTRIBUTE_REPARSE_POINT) ||
+      stat(file, &info) || !(info.st_mode & _S_IFREG))
+#else
+   if(lstat(file, &info) || !S_ISREG(info.st_mode))
+#endif
+      return 0;
+   if(info.st_size <= 0 || info.st_size > INT_MAX) return 0;
+   fp = fopen(file, "rb");
+   if(!fp) return 0;
+   len = capacity;
+   if(msRespCT(buf, &len, (int)info.st_size, 0) &&
+      MST_write(mst, 0, capacity - len) > 0)
+   {
+      while((len = (int)fread(buf, 1, capacity, fp)) > 0)
+      {
+         if(MST_write(mst, 0, len) < 0) break;
+      }
+   }
+   fclose(fp);
+   return 1;
+}
+#endif /* !USE_ZIP_FILE */
+#endif /* MS_LED_SERVER */
 
 
 /*

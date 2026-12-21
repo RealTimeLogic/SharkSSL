@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: TargConfig.h 7184 2026-12-14 07:52:58Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2014 - 2026
  *
@@ -33,10 +33,10 @@
  ****************************************************************************
  */
 
-/*
- The following file shows how to configure SharkSSL for bare metal (no RTOS).
-
- The allocators are mapped to lwIP's allocator lib
+/**
+ * The following file shows how to configure SharkSSL for bare metal (no RTOS).
+ *
+ * The allocators are mapped to lwIP's allocator lib
  */
 
 #ifndef _SharkSsl_TargConfig_h
@@ -118,7 +118,8 @@ typedef U8 ThreadMutexBase;
 #define ThreadMutex_set(o)
 #define ThreadMutex_release(o)
 
-/* Application clock: advancing seconds, with UTC Unix time required when
+/**
+ * Application clock: advancing seconds, with UTC Unix time required when
  * SHARKSSL_CHECK_DATE is enabled. Repeated reads must not advance the clock.
  * Supply this function, or define baGetUnixTime before including this header
  * to map it to an application-declared function with the same contract.
@@ -131,8 +132,10 @@ extern
 U32 baGetUnixTime(void);
 #endif
 
-/* Supply the port default, then load application options and validate the
- * final selection. The endian header defines the symbolic constants. */
+/**
+ * Supply the port default, then load application options and validate the
+ * final selection. The endian header defines the symbolic constants.
+ */
 #if defined(BYTE_ORDER) && defined(LITTLE_ENDIAN) && (BYTE_ORDER == LITTLE_ENDIAN)
 #ifndef BA_BYTE_ORDER
 #define BA_BYTE_ORDER BA_BYTE_ORDER_LITTLE_ENDIAN

@@ -1,6 +1,11 @@
 # Build curl and libcurl
 
-Build the curl command-line client and the static libcurl library for HTTP and HTTPS. Both use trusted certificates compiled into the application. We tested with curl 8.12.1.
+Build the curl command-line client and the static libcurl library for HTTP and HTTPS. Both use trusted certificates compiled into the application. The example uses curl 8.12.1.
+
+For HTTPS, curl uses the compiled CA list to verify the server's TLS
+certificate. Your client certificate and private key serve a separate
+purpose. See \ref shark_basics_trust before you select the CAs for your
+service.
 
 Extract curl and install GCC, GNU Make, CMake and Ninja. Run the commands from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL). Use paths without spaces. If you run this script from the full SDK, set `SHARKSSL_ROOT` to the standalone checkout.
 

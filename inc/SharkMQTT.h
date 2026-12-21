@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkMQTT.h 7051 2026-12-01 21:43:08Z wini $
+ *   $Id: SharkMQTT.h 7195 2026-12-15 01:44:42Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2015 - 2026
  *
@@ -116,12 +116,10 @@ typedef struct
  */
 #define SMQTTE_CONREFUSED       -10007
 
-/** Returned by #SharkMQTT_connect if the MQTT broker is not
- * trusted. SharkMQTT_connect calls #seSec_handshake and expects the
- * return value from this function to be #SharkSslConTrust_CertCnDate
- * if the code is compiled with the flag #SHARKSSL_CHECK_DATE=1 and the
- * return value to be #SharkSslConTrust_CertCn if compiled without
- * this flag set.
+/** #SharkMQTT_connect refused to send credentials because the broker failed
+    the trust check. With #SHARKSSL_CHECK_DATE=1, #seSec_handshake must
+    return #SharkSslConTrust_CertCnDate. Otherwise, it must return
+    #SharkSslConTrust_CertCn.
  */
 #define SMQTTE_SERVERNOTTRUSTED -10008
 
@@ -157,7 +155,7 @@ typedef struct
 /** @} */ /* end SharkMQTTRespCodes */
 
 
-/** Optional MQTT Will Message; used when calling function SharkMQTT_connect.
+/** Optional Will message for SharkMQTT_connect.
  */
 typedef struct
 {
@@ -165,8 +163,8 @@ typedef struct
    const U8* message;  /*!< Will message (binary). [MQTT-3.1.3.3] */
    U16 msgLen;         /*!< Will message length */
    U8 qos;  /*!< Will QoS: 0, 1, or 2. [MQTT-3.1.2.6] */
-   /** Specifies if the Will Message is to be Retained when it is published.
-       [MQTT-3.1.2.7] Will Retain.
+   /** Whether the broker retains the Will message when it publishes it. See
+       Will Retain [MQTT-3.1.2.7].
     */
    BaBool retain;
 } MqttWillMsg;
@@ -200,9 +198,9 @@ typedef struct
 
    SharkSslCon* scon;
 
-   /** Time interval in seconds for MQTT PING messages sent to the
-    * server. The default value is 20 minutes (1200 seconds).  Note:
-    * the variable must be set before calling SharkMQTT_connect.
+   /** Interval between MQTT PING messages in seconds. The default is 20
+       minutes (1200 seconds). Set the interval before you call
+       SharkMQTT_connect.
     */
    S32 pingTmo;
 
@@ -246,17 +244,15 @@ typedef struct
 
 /** Create a SharkMQTT client instance.
     \param o Uninitialized data of size sizeof(SharkMQTT).
-    \param buf is used for internal management and must not be less
-    than the size of the largest control message. Function
-    SharkMQTT_getMessage will return #SMQTTE_OVERFLOW if the buffer is
-    not sufficiently large.
-    \param bufLen buffer length.
+    \param buf Work buffer large enough for the largest control message. If
+    a message does not fit, SharkMQTT_getMessage returns #SMQTTE_OVERFLOW.
+    \param bufLen Buffer length in bytes.
  */
 void SharkMQTT_constructor(SharkMQTT* o, U8* buf, U16 bufLen);
 
-/** Bare metal configuration. This macro must be called immediately
-    after calling the constructor on bare metal systems.
-    \param o the #SharkMQ instance.
+/** On bare-metal systems, call this macro immediately after the
+    constructor.
+    \param o The #SharkMQTT instance.
     \param ctx an #SeCtx instance.
  */
 #define SharkMQTT_setCtx(o, ctx) SOCKET_constructor(&(o)->sock, ctx)
@@ -275,10 +271,9 @@ void SharkMQTT_destructor(SharkMQTT* o);
 #define SharkMQTT_msgConsumed(o) (((o)->packetLen - (o)->bytesRead) == 0)
 
 
-/** Connection response (CONNACK) return code.
-    This function should be called if SharkMQTT_connect returns
-    #SMQTTE_CONREFUSED.
-    \returns one of the following codes:
+/** If SharkMQTT_connect returns #SMQTTE_CONREFUSED, read the broker's
+    CONNACK code here.
+    \returns The connection response code.
     - 0x00 Connection Accepted 
     - 0x01 Connection Refused, unacceptable protocol version 
     - 0x02 Connection Refused, identifier rejected 
@@ -291,8 +286,8 @@ void SharkMQTT_destructor(SharkMQTT* o);
 #define SharkMQTT_connackCode(o) (o)->recPackHeader[3]
 
 
-/** Returns TRUE if a session is restored. This function can only be
-    used immediately after calling function SharkMQTT_connect.
+/** Check the session flag immediately after SharkMQTT_connect. TRUE means
+    the broker restored the session.
 
     See [MQTT-3.2.2.2] for details.
 
@@ -319,14 +314,16 @@ void SharkMQTT_destructor(SharkMQTT* o);
    \param port the MQTT broker listen port number (typically 8883)
    \param clientId a unique ID [MQTT-3.1.3.1]
    \param cred optional credentials
-   \param cleanSession
+   \param cleanSession Set to TRUE to request a clean session.
    \param wm optional MQTT will message
 
-   \returns a return value greater than zero means that a connection is
-    established, but the connection is not trusted unless the return
-    value is #SharkSslConTrust_CertCn.
+   \returns A positive #SharkSslConTrust value when the broker accepts the
+   connection. With #SHARKSSL_CHECK_DATE=1, check for
+   #SharkSslConTrust_CertCnDate. Otherwise, check for
+   #SharkSslConTrust_CertCn. If you pass cred and the trust check fails, the
+   client returns #SMQTTE_SERVERNOTTRUSTED before it sends the credentials.
 
-    one of the following values on error.
+   On error, the function returns one of these values.
    - #SMQTTE_ALREADYCON
    - #SMQTTE_CONREFUSED
    - #SMQTTE_TIMEOUT
@@ -349,35 +346,30 @@ int SharkMQTT_connect(SharkMQTT* o, SharkSslCon* scon,
                       BaBool cleanSession, MqttWillMsg* wm);
 
 
-/** Subscribe to topic.
-
-    The response to SharkMQ_subscribe is asynchronous and returned as status
-    #SMQTT_SUBACK via #SharkMQTT_getMessage.
+/** Subscribe to a topic. When the broker acknowledges the request,
+    #SharkMQTT_getMessage returns #SMQTT_SUBACK.
 
     \param o SharkMQTT instance
     \param topic the topic name to subscribe to.
-    \param qos Maximum Quality Of Zero on inbound messages can be set
-    to 0, 1, or 2. Note that SharkMQTT must dynamically allocate and
-    keep a small control structure for each received message
-    with QOS 2. This structure is kept until the broker QOS 2
-    handshaking has completed.
-    \param packetId optional packet ID. The packetId can be matched
-    when #SharkMQ_getMessage returns #SMQTT_SUBACK.
+    \param qos Maximum quality of service (QoS) for incoming messages (0, 1
+    or 2). For each QoS 2 message, SharkMQTT allocates a small control
+    structure and keeps it until the QoS 2 exchange with the broker
+    completes.
+    \param packetId Optional packet ID. Use it to match the request when
+    #SharkMQTT_getMessage returns #SMQTT_SUBACK.
     \returns zero on success or a negative error, including #SMQTTE_NOMEM
     if the pending request cannot be stored. No request is sent in that case.
  */
 int SharkMQTT_subscribe(SharkMQTT* o, const char* topic, U8 qos, U16* packetId);
 
 
-/** Requests the broker to unsubscribe the client from a topic.
-
-    The response to SharkMQ_unsubscribe is asynchronous and returned as status
-    #SMQTT_UNSUBACK via #SharkMQTT_getMessage.
+/** Unsubscribe from a topic. When the broker acknowledges the request,
+    #SharkMQTT_getMessage returns #SMQTT_UNSUBACK.
 
     \param o SharkMQTT instance
     \param topic the topic name to unsubscribe from.
-    \param packetId optional packet ID. The packetId can be matched
-    when #SharkMQ_getMessage returns #SMQTT_UNSUBACK.
+    \param packetId Optional packet ID. Use it to match the request when
+    #SharkMQTT_getMessage returns #SMQTT_UNSUBACK.
     \returns zero on success or a negative error, including #SMQTTE_NOMEM
     if the pending request cannot be stored. No request is sent in that case.
  */
@@ -390,12 +382,10 @@ int SharkMQTT_unsubscribe(SharkMQTT* o, const char* topic, U16* packetId);
     the payload buffer. Fill the payload and call
     #SharkMQTT_publish before using the connection for other I/O.
     \param o SharkMQTT instance
-    \param topic must match topic passed into function #SharkMQTT_publish
-    \param qos must also match
-    \param maxMsgLen is an out value and indicates the maximum number
-    of bytes that can be copied into the pointer return by this
-    function. The length is the SharkSSL buffer's out buffer size -
-    the MQTT header size.
+    \param topic Use the same topic as in #SharkMQTT_publish.
+    \param qos Use the same QoS as in #SharkMQTT_publish.
+    \param maxMsgLen Receives the available payload space in bytes, which is
+    the SharkSSL output buffer size minus the MQTT header size.
 
     \returns a pointer to the payload, or NULL with maxMsgLen set to zero
     if the topic/header does not fit, the client is not connected, or the
@@ -439,13 +429,13 @@ U8* SharkMQTT_zeroCopyPub(
 
    \param o SharkMQTT instance
    \param topic the topic name
-   \param msg message payload. This pointer is set to
-   NULL when used together with function #SharkMQTT_zeroCopyPub.
-   \param msgLen payload length.
-   \param retain flag is set to TRUE or FALSE [MQTT-3.3.1.3]
-   \param qos Quality Of Zero is 0, 1, or 2. Note that SharkMQTT must
-   dynamically allocate and keep messages with QOS 1 and 2 until the
-   broker QOS handshaking has completed.
+   \param msg Message payload. If you used #SharkMQTT_zeroCopyPub, pass
+   NULL.
+   \param msgLen Payload length in bytes.
+   \param retain TRUE or FALSE [MQTT-3.3.1.3].
+   \param qos Quality of service (0, 1 or 2). For QoS 1 and 2, SharkMQTT
+   allocates storage for each message and keeps it until the exchange with
+   the broker completes.
 
    \returns zero on success or a negative error. For QoS 1 or 2,
    #SMQTTE_NOMEM means the pending message could not be stored and was not sent.
@@ -476,30 +466,27 @@ int SharkMQTT_publish(SharkMQTT* o, const char* topic,
 #define SharkMQTT_subAckCode(o) ((U16)(o)->recPackHeader[4])
 
 
-/** Returns the dup flag (TRUE/FALSE) [MQTT-3.3.1.1] for received
-    PUBLISH messages i.e. when #SharkMQTT_getMessage returns a value
-    greater than zero.
+/** Read the DUP flag (TRUE or FALSE) of the received PUBLISH message after
+    #SharkMQTT_getMessage returns a positive value [MQTT-3.3.1.1].
 
     \param o SharkMQTT instance
  */
 #define SharkMQTT_dup(o) (((o)->recPackHeader[0] & 8) ? TRUE : FALSE)
 
-/**  Returns QOS (0, 1, or 2) [MQTT-3.3.1.2] for received
-     PUBLISH messages i.e. when #SharkMQTT_getMessage returns a value
-     greater than zero.
+/**  Read the QoS (0, 1 or 2) of the received PUBLISH message after
+     #SharkMQTT_getMessage returns a positive value [MQTT-3.3.1.2].
     \param o SharkMQTT instance
  */
 #define SharkMQTT_QOS(o) (((o)->recPackHeader[0] >> 1) & 3)
 
-/**  Returns the retain flag (TRUE/FALSE) [MQTT-3.3.1.3] for received
-     PUBLISH messages i.e. when #SharkMQTT_getMessage returns a value
-     greater than zero.
+/**  Read the retain flag (TRUE or FALSE) of the received PUBLISH message
+     after #SharkMQTT_getMessage returns a positive value [MQTT-3.3.1.3].
     \param o SharkMQTT instance
  */
 #define SharkMQTT_retain(o) ((o)->recPackHeader[0] & 1)
 
-/** Returns the topic name for received PUBLISH messages i.e. when
-    #SharkMQTT_getMessage returns a value greater than zero.
+/** Read the topic name of the received PUBLISH message after
+    #SharkMQTT_getMessage returns a positive value.
     \param o SharkMQTT instance
  */
 #define SharkMQTT_topic(o) ((const char*)((o)->recPackHeader+1))
@@ -518,20 +505,14 @@ int SharkMQTT_publish(SharkMQTT* o, const char* topic,
     message or a message fragment. See receiving large packets for details.
 
     <b>Receiving large packets:</b><br>
-    The MQTT protocol is frame based, but the function can return a
-    fragment before the complete MQTT packet is received if the packet
-    sent by the broker is larger than the SharkSSL buffer. The message
-    payload length is returned in SharkMQTT::packetLen and the data
-    consumed thus far is returned in SharkMQTT::bytesRead. The
-    complete frame is consumed when SharkMQTT::packetLen ==
-    SharkMQTT::bytesRead. Function #SharkMQTT_msgConsumed returns TRUE
-    when the complete packet has been received.
+    If the MQTT packet exceeds the SharkSSL buffer size, the client can
+    return the message in parts. SharkMQTT::packetLen gives the payload
+    length and SharkMQTT::bytesRead counts the bytes consumed so far. When
+    the counts match, #SharkMQTT_msgConsumed returns TRUE.
 
-    <b>Note:</b> the default timeout value is set to one minute. You
-    can set the timeout value by setting SharkMQTT::timeout to the
-    number of milliseconds you want to wait for incoming messages
-    before the timeout triggers. Note: Setting a long timeout may
-    interfere with the built in PING timer.
+    The default timeout is one minute. To change it, set SharkMQTT::timeout
+    in milliseconds. A long timeout can interfere with the built-in PING
+    timer.
  */
 int SharkMQTT_getMessage(SharkMQTT* o, U8** msg);
 

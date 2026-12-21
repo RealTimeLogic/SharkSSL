@@ -12,7 +12,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: README.md 7159 2026-12-12 21:38:21Z wini $
+ *   $Id: README.md 7224 2026-12-19 17:40:47Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -37,7 +37,11 @@
 
 Python applications can use the standard `ssl` module to connect to TLS servers with SharkSSL. The build links SharkSSL into `_ssl`, the native extension behind `ssl`, and disables the separate `_hashlib` extension.
 
-We tested with CPython 3.12.9.
+Configure server verification and trust in Python through `ssl`. You still
+choose which servers to trust. See \ref shark_basics_trust for the separate
+CA, hostname and date checks.
+
+The example uses CPython 3.12.9.
 
 ## Build on Linux
 
@@ -87,7 +91,7 @@ The table gives stripped file sizes and median RAM from ten fresh runs per build
 
 ## Large-block TLS throughput on x86-64 Linux
 
-We ran the same interpreter with SharkSSL and with Ubuntu's dynamically linked OpenSSL 3.0.13. The SharkSSL build enabled AES-NI/PCLMULQDQ and used a 16,424-byte output buffer per connection. This left 16,384 bytes for application data in each TLS record. Both clients negotiated AES-128-GCM and X25519 with an OpenSSL server on loopback.
+The comparison uses the same Python interpreter with SharkSSL and with Ubuntu's dynamically linked OpenSSL 3.0.13. SharkSSL uses AES-NI/PCLMULQDQ and a 16,424-byte output buffer per connection, leaving 16,384 bytes for application data in each TLS record. Both clients negotiate AES-128-GCM and X25519 with an OpenSSL server on loopback.
 
 The table gives client throughput in MiB/s. Each value is the median of twelve 64 MiB transfers per direction, timed after the handshake. The client and server ran on separate cores of an AMD Ryzen 7 5700U under Ubuntu 24.04 on WSL2.
 
@@ -102,9 +106,9 @@ The table gives client throughput in MiB/s. Each value is the median of twelve 6
 | 1.3 | 256 KiB | 380.3 | 409.3 | 334.6 | 386.8 |
 | 1.3 | 1 MiB | 368.4 | 455.6 | 375.9 | 371.4 |
 
-With 1 MiB Python writes over TLS 1.3, both clients sent 64 full TLS records per MiB. OpenSSL sent faster in ten of the twelve paired runs. Each client received faster in six.
+With 1 MiB Python writes over TLS 1.3, both clients send 64 full TLS records per MiB. OpenSSL has higher median send throughput. Median receive throughput differs by about 1%.
 
-In a separate TLS 1.3 comparison with the same 1 MiB writes, increasing only the SharkSSL output buffer from 4,096 to 16,424 bytes raised median send throughput from 241.4 to 378.3 MiB/s (56.7%). OpenSSL reached 413.3 MiB/s in that comparison.
+The output buffer size also affects send throughput. In a separate comparison with the same 1 MiB TLS 1.3 writes, increasing only the SharkSSL output buffer from 4,096 to 16,424 bytes raised median send throughput from 241.4 to 378.3 MiB/s (56.7%). OpenSSL reached 413.3 MiB/s in that comparison.
 
 ## Client RAM and module size on x86-64 Linux
 

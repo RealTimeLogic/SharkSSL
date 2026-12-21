@@ -118,6 +118,21 @@ make -C build -j4
 
 The program should report successful signature verification. The [example guide](https://realtimelogic.com/ba/doc/en/C/shark/group__SharkExamples.html) explains the other programs and their setup. The build writes the examples, three [certificate and key conversion tools](https://realtimelogic.com/ba/doc/en/C/shark/certmanagement.html#CertificateTools), and the libraries they use to `build/`. Without the JSON checkout, it builds the other 14 examples.
 
+To generate a fresh P-384 key and sign a certificate request with SHA-384,
+enable ECC key generation for both the library and [the CSR example](examples/CSR.c).
+The default Linux build uses the bundled P-256 key for its ECC requests.
+Run these commands from the repository root with test data only. The example
+can print private keys.
+
+```sh
+make -B -C build -j4 XCFLAGS=-DSHARKSSL_ENABLE_ECCKEY_CREATE=1 CSR
+./build/CSR
+```
+
+Look for `CSR with dynamic ECC key successfully created`. The bundled CA
+signs the resulting certificate with its own P-256 key. To restore the
+default build settings, run `make -B -C build -j4 CSR`.
+
 ### Windows
 
 Install Git and [Visual Studio](https://visualstudio.microsoft.com/vs/), Microsoft's development environment, with **Desktop development with C++** and the [Windows Software Development Kit (SDK)](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/). Open [SharkSSL.sln](build/VS/SharkSSL.sln), select Debug or Release and x64 (64-bit) or Win32 (32-bit), then choose **Build Solution**. If you skipped the JSON checkout, unload LED-JSON in Solution Explorer first.
@@ -263,7 +278,9 @@ TLS protects a connection; an **application protocol** defines the messages sent
 | [SMTP client](https://realtimelogic.com/ba/doc/en/C/shark/group__SMTP.html) | An email sender using the Simple Mail Transfer Protocol. It supports TLS from the start (SMTPS) or upgrading a connection to TLS (STARTTLS). | `src/SMTP/SMTP.c` |
 | [Minnow Server](https://realtimelogic.com/ba/doc/en/C/shark/group__MSLib.html) | A small web and WebSocket server. It serves HTTP, the web's request/response protocol, or HTTPS, which protects HTTP with TLS. | `src/MinnowServer/MSLib.c` |
 
-The optional `src/SMTP/BufPrint.c` and `src/MinnowServer/ZipFileSystem.c` files support the SMTP and Minnow Server libraries. The complete [Minnow Server reference example](https://github.com/RealTimeLogic/MinnowServer) is maintained in a separate repository. Importing this example into SharkSSL will make the connections use HTTPS.
+The optional `src/SMTP/BufPrint.c` and `src/MinnowServer/ZipFileSystem.c` files support the SMTP and Minnow Server libraries.
+
+To run the full browser example over HTTPS and secure WebSockets, put `MinnowServer` and `JSON` alongside `SharkSSL`. Follow [Build with SharkSSL](https://github.com/RealTimeLogic/MinnowServer#build-with-sharkssl).
 
 To compile the [MQTT chat example](examples/Chat-MQTT.c) directly on Linux, add its protocol source and the POSIX socket layer:
 

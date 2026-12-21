@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: TargConfig.h 7184 2026-12-14 07:52:58Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -97,7 +97,8 @@ typedef struct ThreadMutexBase
 #define ThreadMutex_set(o)          OS_Use(&(o)->mutex)
 #define ThreadMutex_release(o)      OS_Unuse(&(o)->mutex)
 
-/* Application clock: advancing seconds, with UTC Unix time required when
+/**
+ * Application clock: advancing seconds, with UTC Unix time required when
  * SHARKSSL_CHECK_DATE is enabled. Repeated reads must not advance the clock.
  * Supply this function, or define baGetUnixTime before including this header
  * to map it to an application-declared function with the same contract.
@@ -110,8 +111,10 @@ extern
 U32 baGetUnixTime(void);
 #endif
 
-/* Supply the port default, then load application options and validate the
- * final selection. The endian header defines the symbolic constants. */
+/**
+ * Supply the port default, then load application options and validate the
+ * final selection. The endian header defines the symbolic constants.
+ */
 #ifndef OS_BIG_ENDIAN
 #error Missing embOS byte-order declaration
 #elif OS_BIG_ENDIAN == 1

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: proxy.h 7051 2026-12-01 21:43:08Z wini $
+ *   $Id: proxy.h 7195 2026-12-15 01:44:42Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2016 - 2026
  *
@@ -45,15 +45,16 @@
 
 /** \defgroup SharkProxy SharkMQ proxy connections
  * \ingroup SharkExamples
- * Define ENABLE_PROXY when compiling both SharkMQ.c and its callers to
- * include HTTP CONNECT and SOCKS5. Alternatively define only
- * ENABLE_HTTPS_PROXY or ENABLE_SOCKS_PROXY for one protocol. These options
- * are tested for presence; defining one as 0 still enables it. SharkMQ.c
- * includes proxy.ch; do not compile that file separately.
+ * To include both HTTP CONNECT and SOCKS5, define ENABLE_PROXY for
+ * SharkMQ.c and its callers. For a single protocol, define only
+ * ENABLE_HTTPS_PROXY or ENABLE_SOCKS_PROXY. The code tests whether each
+ * macro exists, so even a value of 0 enables it. SharkMQ.c includes
+ * proxy.ch. Do not compile that file separately.
  *
- * Construct SharkMQ first, then initialize a caller-owned Proxy and assign
- * its address to SharkMQ::proxy before SharkMQ_init. Keep the Proxy and its
- * strings alive through all connection attempts; SharkMQ does not free them.
+ * After you construct SharkMQ, initialize your Proxy object and assign its
+ * address to SharkMQ::proxy before you call SharkMQ_init. Keep the object
+ * and its strings alive through all connection attempts. SharkMQ does not
+ * free them.
  * A NULL proxy pointer selects a direct connection.
  *
  * HTTP CONNECT establishes a tunnel over plain TCP to the proxy; the HTTPS
@@ -106,14 +107,14 @@ typedef struct Proxy
 } Proxy;
 
 /** Initialize settings without allocating memory or opening a connection.
- * \param o Proxy *; required caller-owned settings storage.
- * \param proxyName const char *; required NUL-terminated proxy hostname or
+ * \param o Required caller-owned settings storage.
+ * \param proxyName Required NUL-terminated proxy hostname or
  * address. Borrowed for the lifetime of all connections using these settings.
- * \param proxyPortNo U16; proxy TCP port, from 1 through 65535.
- * \param proxyUserPass const char *; optional borrowed NUL-terminated
+ * \param proxyPortNo Proxy TCP port, from 1 through 65535.
+ * \param proxyUserPass Optional borrowed NUL-terminated
  * user:password string, or NULL for no credentials. For SOCKS, include the
  * colon and use 1-255 bytes for each component; the caller validates this.
- * \param socks int; 0 for HTTP CONNECT, nonzero for SOCKS5 when both are
+ * \param socks 0 for HTTP CONNECT, nonzero for SOCKS5 when both are
  * compiled. Ignored when only one protocol is compiled.
  */
 void Proxy_constructor(Proxy* o, const char* proxyName,

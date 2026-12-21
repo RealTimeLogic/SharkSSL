@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SoDisp.h 7122 2026-12-07 22:30:46Z wini $
+ *   $Id: SoDisp.h 7209 2026-12-17 02:37:29Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2002-2026
  *
@@ -35,7 +35,7 @@
 
 /** @file SoDisp.h
  * @brief Run the socket event loop and choose which connections it watches.
- * @see \ref SoDispGuide
+ * @see \ref SoDispDesign, \ref SoDispGuide
  */
 
 #ifndef _SoDisp_h
@@ -76,6 +76,15 @@ struct HttpServer;
  *
  * \snippet{doc} sodisp.md sodisp-stream
  *
+ * \section sodisp_wakeup How a worker wakes the dispatcher
+ *
+ * \anchor sodisp_notify
+ * \anchor sodisp_ports
+ * \anchor sodisp_config
+ * A worker may enable events for a socket while the dispatcher is
+ * waiting on other sockets. See \ref sodisp_design_wakeup for an
+ * illustrated example and \ref sodisp_design_config for idle waits.
+ *
  * \section sodisp_shutdown Locking and shutdown
  * \snippet{doc} sodisp.md sodisp-locking
  *
@@ -84,11 +93,17 @@ struct HttpServer;
  * \snippet{doc} sodisp.md sodisp-shutdown
  *
  * See SoDisp.h for the event loop, SoDispCon.h for connection operations,
- * \ref DispatcherMutext for the server's locking rules, and \ref MaxSockets
- * for port selection and capacity.
+ * \ref DispatcherMutext for locking, \ref sodisp_port_choose for port
+ * selection and \ref MaxSockets for connection capacity.
  */
 
-/*! \page DispatcherMutext The SoDisp mutex
+/*! \page DispatcherMutext Threading and Synchronization
+
+One thread runs the socket dispatcher. An HTTP handler can run on that
+thread or on a worker, depending on how you configure the server. In either
+case, the dispatcher mutex protects shared server state.
+
+\section dispatcher_mutex_context Who holds the dispatcher mutex
 
 SoDisp releases its mutex while waiting for socket activity and takes it
 again before calling a connection's receive or send-ready callback. A callback
@@ -102,9 +117,32 @@ connection, changing its events, or closing it. Release the mutex when that
 work is done. Acquiring it twice on the same thread can deadlock. Enter
 SoDisp::run with the mutex released so the loop can manage the lock itself.
 
+\section dispatcher_mutex_work Choosing how to handle a slow request
+
+For a status page, a short callback can read the latest sample and return.
+If the browser is sending a large file, \ref AsyncHttpDesign "asynchronous HTTP"
+lets the dispatcher handle other sockets between blocks. If a handler
+needs its own thread, HttpCmdThreadPool creates one worker per configured
+HttpCommand. Increasing the connection count alone does not add workers.
+See \ref MaxSockets for the two pools.
+
+Moving a handler to a worker still leaves it holding the mutex on entry.
+If the worker waits for a device while holding the lock, the dispatcher
+cannot run another protected callback. Before releasing the mutex for
+blocking work, arrange independent storage for the work and keep its
+dependencies alive. Reacquire the mutex before accessing shared state
+and check that the operation is still current. For Lua bindings, follow
+\ref LRelMutex "the binding-specific locking rules".
+
+\section dispatcher_mutex_callbacks Timers and shutdown
+
 The SharkSSL OpenSSL dispatcher helper uses a BaTimer with this same mutex.
 Its step and completion callbacks can run on either the socket task or the
 timer task. Both enter with the lock held. See \ref SoDispGuide.
+
+At shutdown, stop new work and finish pending callbacks before freeing
+their data. Stop the worker pool before destroying its server, and keep
+the dispatcher and mutex alive through server cleanup.
 
 \sa ThreadMutex, SoDisp::getMutex, SoDisp::mutexSet,
 SoDisp::mutexRelease,
@@ -125,8 +163,9 @@ HttpResponse::getRequest, SoDispCon::getDispatcher,
  * The application owns the dispatcher and its mutex. Registration borrows
  * each connection from its owner, who keeps it at the same address until removal.
  * An HttpServer or a SharkSSL OpenSSL client can share a running dispatcher.
- * See \ref SoDispGuide for an illustrated walkthrough, \ref DispatcherMutext
- * for locking, and \ref NativeStart for server startup.
+ * See \ref SoDispDesign for the event loop, \ref SoDispGuide for a
+ * walkthrough, \ref DispatcherMutext for locking, and \ref NativeStart
+ * for server startup.
  * The <a href="../../introduction.html#oo_c">C/C++ mapping</a> explains
  * how to use these operations from C.
  */
@@ -206,12 +245,14 @@ typedef struct SoDisp
        * internal poll delay. Continuous activity can keep the call running.
        * Other ports have their own wait behavior. Use a timer for a protocol
        * deadline. The loop returns no socket error status.
+       * See \ref SoDispDesign for the event loop and
+       * \ref sodisp_design_wakeup for activation from a worker thread.
        */
       void run(S32 timeout=-1);
 #endif
       DISPATCHER_DATA;
       ThreadMutex* mutex;
-      void* timeoutO;
+      void* timeoutO; /* Port-private, borrowed under the dispatcher mutex. */
       BaBool doExit;
 } SoDisp;
 

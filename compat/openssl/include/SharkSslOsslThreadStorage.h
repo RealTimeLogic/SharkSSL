@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslThreadStorage.h 7075 2026-12-03 03:26:20Z wini $
+ *   $Id: SharkSslOsslThreadStorage.h 7195 2026-12-15 01:44:42Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -50,7 +50,7 @@
  * @{ */
 
 /** Return a stable, nonzero identifier for the calling thread.
- * @param[in,out] context Borrowed context passed to the initializer; may be NULL.
+ * @param[in,out] context Borrowed context from the initializer, or NULL.
  * @return Thread identity as uintptr_t, or zero for an unsupported calling
  * context. Map the RTOS handle without truncation or collisions. The identity
  * must remain unique until its registration has been removed.
@@ -59,16 +59,17 @@
  */
 typedef uintptr_t (*SharkSslOsslThreadStorageCurrent)(void* context);
 
-/** Acquire exclusive access to this registry, waiting until acquired.
- * @param[in,out] context Borrowed context passed to the initializer; may be NULL.
- * @details Must synchronize all participating CPUs. Return only with ownership;
- * handle lock failures through the application's fatal-error policy. Do not
- * call registry or ERR APIs. Use a separate lock with no dispatcher dependency.
+/** Acquire exclusive access to the registry.
+ * @param[in,out] context Borrowed context from the initializer, or NULL.
+ * @details Synchronize all participating CPUs. Return only once you own the
+ * lock. If acquisition fails, follow the application's fatal-error policy.
+ * Do not call registry or ERR APIs. Use a separate lock with no dispatcher
+ * dependency.
  */
 typedef void (*SharkSslOsslThreadStorageLock)(void* context);
 
 /** Release the lock acquired by SharkSslOsslThreadStorageLock.
- * @param[in,out] context Borrowed context passed to the initializer; may be NULL.
+ * @param[in,out] context Borrowed context from the initializer, or NULL.
  * @details Must not call registry or ERR APIs. Each acquisition has exactly one
  * release. The module never keeps this lock while its caller uses stored data.
  */
@@ -100,17 +101,19 @@ extern "C" {
 #endif
 
 /** Initialize an empty registry before starting its users.
- * @param[out] storage Required registry object; not already in use.
- * @param[out] slots Required writable array of at least capacity entries.
- * Must not overlap storage or any registered data. Previous entries are cleared.
- * @param[in] capacity Number of entries, as size_t; must be greater than zero.
- * This is the maximum number of simultaneously registered threads.
+ * @param[out] storage A registry object that is not already in use.
+ * @param[out] slots Writable array of at least capacity entries. The array
+ * must not overlap storage or any registered data. Initialization clears
+ * previous entries.
+ * @param[in] capacity Number of entries (size_t). Use a value greater than
+ * zero. This limits the number of threads you can register at once.
  * @param[in] current Required current-thread callback.
  * @param[in] lock Required exclusive-lock callback.
  * @param[in] unlock Required matching unlock callback.
  * @param[in,out] context Optional borrowed callback context, or NULL.
- * @return 1 on success; 0 for a NULL required pointer or zero capacity, leaving
- * the supplied objects unchanged. No allocation or OS call is performed.
+ * @return 1 on success or 0 if a required pointer is NULL or capacity is
+ * zero. On failure, the supplied objects stay unchanged. The function
+ * allocates no memory and makes no OS calls.
  */
 int SharkSslOsslThreadStorage_init(SharkSslOsslThreadStorage* storage,
    SharkSslOsslThreadStorageSlot* slots, size_t capacity,
@@ -122,7 +125,7 @@ int SharkSslOsslThreadStorage_init(SharkSslOsslThreadStorage* storage,
  * @param[in,out] data Required borrowed pointer to thread-owned storage. Keep it
  * live until unregister and until all calls using it have finished. Initialize
  * its contents before use; this generic module does not know the data type.
- * @return 1 on success; 0 for NULL arguments, zero thread identity, a full
+ * @return 1 on success or 0 for NULL arguments, zero thread identity, a full
  * table, an already registered identity, or a data pointer already registered
  * to any thread. On failure existing registrations and data are unchanged.
  * @details Duplicate registration is rejected even with the same pointer, so

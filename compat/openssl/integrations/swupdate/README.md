@@ -1,6 +1,11 @@
 # Build SWUpdate with RSA signature verification
 
-Build SWUpdate to verify raw RSA signatures on firmware updates. We tested with SWUpdate commit `0a76c81d` and libubootenv 0.3.6.
+Build SWUpdate to verify raw RSA signatures on firmware updates. The example uses SWUpdate commit `0a76c81d` and libubootenv 0.3.6.
+
+SWUpdate checks the signature against a public key you provision. The check
+does not encrypt the payload. Here, raw RSA means SWUpdate's signature
+format without a CMS certificate envelope. Use the exact format settings for
+this profile. See \ref shark_basics_crypto for signatures and hashes.
 
 Use a Linux C compiler, GNU Make, the tools required by SWUpdate's configuration system, and development files for your selected handlers. The raw-file build uses libconfig, json-c, zlib and libubootenv.
 

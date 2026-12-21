@@ -1,4 +1,4 @@
-/*
+/**
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslCon.h 7143 2026-12-09 15:24:27Z gianluca $
+ *   $Id: SharkSslCon.h 7238 2026-12-20 18:43:41Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -214,7 +214,7 @@
 #define SHARKSSL_HAS_SECP256R1MLKEM512                   (SHARKSSL_TLS13_HYBRID_GROUPS && SHARKSSL_ECC_USE_SECP256R1 && SHARKSSL_ENABLE_SECP256R1MLKEM512)
 #define SHARKSSL_HYBRID_GROUP_COUNT                      (SHARKSSL_HAS_X25519MLKEM768 + SHARKSSL_HAS_SECP256R1MLKEM768 + SHARKSSL_HAS_SECP384R1MLKEM1024 + SHARKSSL_HAS_SECP256R1MLKEM512)
 #define SHARKSSL_PQC_GROUP_COUNT                         (SHARKSSL_HYBRID_GROUP_COUNT + !!SHARKSSL_ENABLE_MLKEM_STANDALONE * (!!SHARKSSL_USE_MLKEM768 + !!SHARKSSL_USE_MLKEM1024))
-#if !SHARKSSL_PQC_GROUP_COUNT
+#if (!SHARKSSL_PQC_GROUP_COUNT)
 #error SHARKSSL_ENABLE_PQC requires at least one enabled TLS PQC group
 #endif
 
@@ -694,21 +694,25 @@ U16 SharkSslCipherSuite_calcSharedSecretLen(SharkSslCipherSuite*);
 typedef struct SharkSslCertParsed
 {
    SharkSslCert cert;
-   U16 msgLen;   /* certificate message length */
-   U8  keyType;
-   U8  keyOID;
-   U8  signatureAlgo;
-   U8  hashAlgo;
-   #if SHARKSSL_PSA_CONSUMER
-   psa_key_id_t psaSignKey;
-   #endif
    #if SHARKSSL_RX_TSIP_ECDSA
    const void *tsipSignKey;
    #endif
    #if (SHARKSSL_SSL_SERVER_CODE && SHARKSSL_ENABLE_SNI)
    const U8 *commonName;
    U8 *subjectAltNamesPtr;
+   #endif
+   #if SHARKSSL_PSA_CONSUMER
+   psa_key_id_t psaSignKey;
+   #endif
+   #if (SHARKSSL_SSL_SERVER_CODE && SHARKSSL_ENABLE_SNI)
    SharkSslSANLen subjectAltNamesLen;
+   #endif
+   U16 msgLen;   /* certificate message length */
+   U8  keyType;
+   U8  keyOID;
+   U8  signatureAlgo;
+   U8  hashAlgo;
+   #if (SHARKSSL_SSL_SERVER_CODE && SHARKSSL_ENABLE_SNI)
    U8  commonNameLen;      /** length in bytes of the field "commonName" */
    #endif
 } SharkSslCertParsed;
@@ -813,14 +817,21 @@ typedef struct SharkSslHSParam
          #endif
          #endif  /* !SHARKSSL_PSA_CONSUMER */
          #endif  /* SHARKSSL_USE_ECC */
-         #if (SHARKSSL_ENABLE_CLIENT_AUTH || (SHARKSSL_SSL_SERVER_CODE && SHARKSSL_ENABLE_EDDSA && SHARKSSL_PSA_CONSUMER))
-         U16 signatureScheme;
-         #endif
          #if SHARKSSL_SSL_SERVER_CODE
-         U16 grpLen;
          U8 *grpPtr;
          #if SHARKSSL_ENABLE_SESSION_CACHE
          U8 *pskBinder;  /* first PskBinderEntry length byte */
+         #endif
+         #endif
+         #if (SHARKSSL_ENABLE_CLIENT_AUTH || (SHARKSSL_SSL_SERVER_CODE && (SHARKSSL_ENABLE_MLDSA_SIGN || (SHARKSSL_ENABLE_EDDSA && SHARKSSL_PSA_CONSUMER))))
+         U16 signatureScheme;
+         #endif
+         #if SHARKSSL_ENABLE_HELLO_RETRY_REQUEST
+         U16 hrrGroup;  /* group requested in HelloRetryRequest */
+         #endif
+         #if SHARKSSL_SSL_SERVER_CODE
+         U16 grpLen;
+         #if SHARKSSL_ENABLE_SESSION_CACHE
          U16 pskIdentity;
          U8  pskBinderLen;
          U8  pskFlags;
@@ -830,7 +841,6 @@ typedef struct SharkSslHSParam
          U8 offeredExtensions;  /* TLS 1.3 ClientHello extensions which can solicit a server response */
          #endif
          #if SHARKSSL_ENABLE_HELLO_RETRY_REQUEST
-         U16 hrrGroup;  /* group requested in HelloRetryRequest */
          #if SHARKSSL_SSL_SERVER_CODE
          U8  hrrClientHelloHash[SHARKSSL_SHA256_HASH_LEN];  /* immutable ClientHello fields */
          #endif
@@ -839,17 +849,11 @@ typedef struct SharkSslHSParam
       } tls13;
       #endif
    } prot;
-   #if SHARKSSL_RANDOMIZE_EXTENSIONS
-   #define SHARKSSL_MAX_EXTENSIONS 8  /* multiple of 4 to keep alignment */
-   U32 extState; 
-   U8  extIndex[SHARKSSL_MAX_EXTENSIONS];
-   #endif
    #if SHARKSSL_PSA_CONSUMER
    psa_hash_operation_t *psaTranscript;
    #if SHARKSSL_USE_SHA_384
    psa_hash_operation_t *psaTranscript384;
    #endif
-   U8 psaHashFailed;
    #else
    SharkSslSha256Ctx sha256Ctx;
    #if SHARKSSL_USE_SHA_384
@@ -866,6 +870,14 @@ typedef struct SharkSslHSParam
    SharkSslECDHParam   ecdhParam;
    #endif
    SharkSslCipherSuite *cipherSuite;
+   #if SHARKSSL_RANDOMIZE_EXTENSIONS
+   #define SHARKSSL_MAX_EXTENSIONS 8  /* multiple of 4 to keep alignment */
+   U32 extState;
+   U8  extIndex[SHARKSSL_MAX_EXTENSIONS];
+   #endif
+   #if SHARKSSL_PSA_CONSUMER
+   U8 psaHashFailed;
+   #endif
    #if SHARKSSL_ENABLE_SNI
    U8 SNI_match:1;
    #endif
@@ -1134,7 +1146,6 @@ struct SharkSslCon   /* typedef'd in SharkSsl.h */
    #if SHARKSSL_ENABLE_SESSION_CACHE
    psa_key_id_t psaResumptionMasterSecret;
    #endif
-   U8 psaTLS13HSKeysActive;
    #endif
    #if ((SHARKSSL_ENABLE_KEY_UPDATE || SHARKSSL_ENABLE_POST_HANDSHAKE_AUTH) && (!SHARKSSL_PSA_CONSUMER_SECRET_HANDLES))
    U8  rAppTrafficSecret[SHARKSSL_TLS_1_3_MAX_DIGEST_LENGTH];
@@ -1160,7 +1171,6 @@ struct SharkSslCon   /* typedef'd in SharkSsl.h */
 
    #if (SHARKSSL_TLS_1_3 && SHARKSSL_ENABLE_POST_HANDSHAKE_AUTH)
    U8 certReqContext[SHARKSSL_CERT_REQ_CONTEXT_LEN];
-   U8 phaReqCounter;
    #if SHARKSSL_PSA_CONSUMER
    psa_hash_operation_t phaBaseCtx;
    #else
@@ -1184,7 +1194,6 @@ struct SharkSslCon   /* typedef'd in SharkSsl.h */
    psa_key_id_t psaWRecordKey;
    #if SHARKSSL_TLS_1_2
    psa_key_id_t psaTLS12MasterKey;
-   U8 psaTLS12OwnMasterKey;  /* 0 after the session cache takes ownership */
    #endif
    #endif
    void *rCtx, *wCtx;
@@ -1195,8 +1204,6 @@ struct SharkSslCon   /* typedef'd in SharkSsl.h */
    #if SHARKSSL_ENABLE_ALPN_EXTENSION
    const char  *pALPN;
    const char  *rALPN;
-   U16 pALPNLen;  /* nonzero for a binary client list */
-   U8 rALPNLen;
    #if SHARKSSL_SSL_SERVER_CODE
    ALPNFunction fALPN;
    ALPNFunctionEx fALPNEx;
@@ -1225,7 +1232,6 @@ struct SharkSslCon   /* typedef'd in SharkSsl.h */
    SharkSslBuf tmpBuf;
    #endif
 
-   U32 flags;
    #if SHARKSSL_ENABLE_PQC
    struct SharkSslHybridShare *hybridShare;
    #endif
@@ -1233,22 +1239,43 @@ struct SharkSslCon   /* typedef'd in SharkSsl.h */
    #if SHARKSSL_SSL_CLIENT_CODE
    U8 *hrrClientHello;  /* immutable ClientHello1, retained until ServerHello or ClientHello2 */
    U8 *hrrCookie;       /* complete cookie extension received in HelloRetryRequest */
-   U16 hrrClientHelloLen;
-   U16 hrrCookieLen;
    #endif
    #if SHARKSSL_SSL_SERVER_CODE
    U8 *hrrPSK;  /* ClientHello1 PSK extension body, retained until ClientHello2 */
-   U16 hrrPSKLen;
    #endif
    #endif
+
+   U32 flags;
    #if (SHARKSSL_TLS_1_3 && SHARKSSL_ENABLE_KEY_UPDATE)
    /* Number of KeyUpdate messages sent, represented as a 48-bit epoch. */
    U32 wTrafficEpochLo;
    U16 wTrafficEpochHi;
    #endif
+   #if (SHARKSSL_TLS_1_3 && SHARKSSL_ENABLE_HELLO_RETRY_REQUEST)
+   #if SHARKSSL_SSL_CLIENT_CODE
+   U16 hrrClientHelloLen;
+   U16 hrrCookieLen;
+   #endif
+   #if SHARKSSL_SSL_SERVER_CODE
+   U16 hrrPSKLen;
+   #endif
+   #endif
    U16 padLen;
    #if (SHARKSSL_TLS_1_3 && SHARKSSL_ENABLE_INFO_API)
    U16 negotiatedGroup;
+   #endif
+   #if SHARKSSL_ENABLE_ALPN_EXTENSION
+   U16 pALPNLen;  /* nonzero for a binary client list */
+   U8 rALPNLen;
+   #endif
+   #if (SHARKSSL_TLS_1_3 && SHARKSSL_ENABLE_POST_HANDSHAKE_AUTH)
+   U8 phaReqCounter;
+   #endif
+   #if (SHARKSSL_TLS_1_2 && SHARKSSL_PSA_CONSUMER)
+   U8 psaTLS12OwnMasterKey;  /* 0 after the session cache takes ownership */
+   #endif
+   #if (SHARKSSL_TLS_1_3 && SHARKSSL_PSA_CONSUMER_SECRET_HANDLES)
+   U8 psaTLS13HSKeysActive;
    #endif
    U8  state;
    #if SHARKSSL_ENABLE_PQC
@@ -1329,8 +1356,10 @@ void               SharkSslCon_clearHRRServerPSK(SharkSslCon *o);
 
 /* private member-function prototypes */
 #if SHARKSSL_ENABLE_PQC
-/* Share operations return zero on success or a TLS alert description.
- * The server share and the ready secret are borrowed until clearHybridShare. */
+/**
+ * Share operations return zero on success or a TLS alert description.
+ * The server share and the ready secret are borrowed until clearHybridShare.
+ */
 #if SHARKSSL_SSL_CLIENT_CODE
 U8 SharkSslCon_makeHybridClientShare(SharkSslCon*, const SharkSslHybridGroup*, U8 *out, U16 capacity);
 U8 SharkSslCon_acceptHybridServerShare(SharkSslCon*, const U8 *share, U16 len);

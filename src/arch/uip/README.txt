@@ -137,7 +137,7 @@ UMM_MALLOC
 ***** Step 5: Call SeCtx_run from uIP main loop.
 -----------------------------------------------------------
 
-static char stackbuf[512]; 
+static char stackbuf[512];
 static SeCtx ctx; /* Context Manager (magic stack handler) */
 SeCtx_constructor(&ctx, mainTask, stackbuf, sizeof(stackbuf));
 while(true)
@@ -153,7 +153,7 @@ while(true)
       ;
    }
    else // main loop is idle
-   {   
+   {
       SeCtx_run(&ctx); // Check timers
    }
 

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: MultiWsLedServer.c 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: MultiWsLedServer.c 7186 2026-12-14 19:18:18Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2020 - 2026
  *
@@ -40,6 +40,9 @@
  * including the socket, TLS state and cleanup. Windows uses _beginthreadex
  * and POSIX uses pthreads. An RTOS port must supply its task API and
  * synchronize shared device callbacks.
+ * Demo only. Anyone who can connect can control the LEDs. Run on an
+ * isolated test network. A product must authenticate each client and
+ * check that client's permissions before calling setLed().
  * Build and ownership overview: examples/doc/concurrent-led.md.
  */
 
@@ -69,60 +72,8 @@
 #if  HOST_PLATFORM
 
 /* Include the simulated LED environment/functions */
+#define MS_LED_SERVER
 #include "led-host-sim.ch"
-
-#ifndef USE_ZIP_FILE
-#include <sys/types.h> 
-#include <sys/stat.h>
-/*
- * Serve the LED browser resources from www/Led using the connection send
- * buffer. Return 1 for a found file or 0 for not found. Run the disk-backed
- * host program from examples/ so the relative path resolves.
- */
-static int
-fetchPage(void* hndl, MST* mst, U8* path)
-{
-   char* ptr;
-   FILE* fp;
-   struct stat fstat;
-   /* Borrow the send buffer for the path, then for headers and file data.
-    * MST_write with a NULL data pointer sends bytes already in this buffer.
-    * Do not free the buffer or retain its contents across other I/O.
-    */
-   U8* sbuf=MST_getSendBufPtr(mst); /* Using zero copy SharkSSL API */
-   int sblen=MST_getSendBufSize(mst);
-
-   (void)hndl;
-
-   /* Use shark buffer as temporary storage for file (string) location */
-   strcpy((char*)sbuf, "www/Led");
-   strcat((char*)sbuf,(char*)path);
-   if( (ptr=strrchr((char*)path, '/')) !=0 && !ptr[1] )
-      strcat((char*)sbuf, "index.html");
-   /* Do we have this file ? */
-   if((stat((char*)sbuf, &fstat) == 0) && 
-      (fp = fopen((char*)sbuf, "rb")) != NULL)
-   { /* Yes, send HTTP header (msRespCT) and send file */
-      int len=sblen;
-      if(msRespCT(sbuf, &len, fstat.st_size, 0) && 
-         MST_write(mst, 0, sblen-len) > 0) /* MST_write: flush zero copy */
-      {
-         while((len=fread(sbuf, 1, sblen, fp)) > 0)
-         {
-            if(MST_write(mst, 0, len) < 0)
-               break;
-         }
-      }
-      fclose(fp);
-      return 1; /* found */
-   }
-   xprintf(("Page not found: %s (%s)\n",path,sbuf));
-   return 0; /* not found */
-}
-#endif
-
-
-
 
 #ifndef NO_MAIN
 /*
@@ -375,6 +326,7 @@ void
 mainTask(SeCtx* ctx)
 {
    static SharkSsl sharkSsl;
+   /* The demo leaves authentication and browser origin checks disabled. */
    static WssProtocolHandshake wph={0};
    static SOCKET listenSock;
    static MS ms;

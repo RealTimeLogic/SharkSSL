@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SMTP.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SMTP.h 7195 2026-12-15 01:44:42Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -104,7 +104,8 @@ typedef enum {
     */
    SMTP_ErrSmtpResponseCode,
 
-   /** Cannot add recipients after data is committed: see #SMTP_DataCommitted
+   /** Once you start the message body, you cannot add recipients. See
+       #SMTP_DataCommitted.
     */
    SMTP_ErrWriteStarted,
 
@@ -120,8 +121,8 @@ typedef enum {
     */
    SMTP_ErrSslCon,
 
-   /** Server certificate not trusted. Disable by setting
-       serverDomainName to NULL when calling SMTP::SMTP.
+   /** The client could not authenticate the SMTP server. Check the
+       serverDomainName argument to SMTP::SMTP.
     */
    SMTP_ErrCertNotTrusted,
 
@@ -133,9 +134,8 @@ typedef enum {
 
 
 /**
-   This class is a minimal SMTP client that takes an email message
-   body and passes it on to a SMTP server. Email messages can be used
-   to provide status reports or alarm notifications for embedded devices.
+   An embedded device can use this SMTP client to email a status report or
+   an alarm. The client sends the message body you supply to an SMTP server.
 
    The C interface stores connection state in an SMTP object. Pass its
    address as the first argument to the SMTP functions. The header also
@@ -180,13 +180,13 @@ public:
        Initialize the native RNG or PSA provider at application startup
        before constructing a secure client.
        \param startTLS use STARTTLS (RFC 3207) if TRUE, otherwise, use SMTPS.
-       \param username the username is required by SMTP servers requiring AUTH.
-       \param password the password is required by SMTP servers requiring AUTH.
-       \param clientDomainName defaults to "localhost" if not set.
-       \param serverDomainName must be set to the expected server's
-       SSL certificate domain name. The SMTP library will not do any server
-       certificate validation if this variable is set to NULL.
-       \param ctx for bare metal systems
+       \param username User name for servers that require AUTH.
+       \param password Password for servers that require AUTH.
+       \param clientDomainName The client domain name. The default is
+       "localhost".
+       \param serverDomainName Expected DNS name on the server certificate.
+       If you pass NULL, the client skips server authentication.
+       \param ctx Context for bare-metal systems.
        \sa SMTP_constructor
    */
    SMTP(const char* from,
@@ -202,15 +202,14 @@ public:
         const char* serverDomainName=0,
         SeCtx* ctx=0);
 
-   /** The destructor automatically commits the email if you do not
-       call SMTP::commit
+   /** If you omit SMTP::commit, the destructor commits the message
+       automatically.
        \sa  SMTP_destructor
    */
    ~SMTP();
 
-   /** Optionally add more recipients to this email.
-       This function cannot be called after you call SMTP::write
-       or SMTP::printf.
+   /** Add another recipient before the first call to SMTP::write or
+       SMTP::printf.
        \sa SMTP_addRecipient
    */
    int addRecipient(const char* to);
@@ -245,9 +244,8 @@ public:
     */
    const char* getEmsg();
 
-   /** Returns true if server supports 8BITMIME. You must make sure
-       you do not send messages not in the seven-bit ASCII character
-       set if this function returns false.
+   /** Returns true if the server supports 8BITMIME. If it returns false,
+       restrict the message to seven-bit ASCII.
     */
    bool bit8() { return eightBit?true:false; }
 

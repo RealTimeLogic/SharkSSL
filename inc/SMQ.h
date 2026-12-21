@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SMQ.h 7051 2026-12-01 21:43:08Z wini $
+ *   $Id: SMQ.h 7195 2026-12-15 01:44:42Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2014 - 2026
  *
@@ -255,9 +255,9 @@ typedef struct SharkMQ
    int unsubscribe(U32 tid);
 
 
-/** Publish messages to a topic and optionally to a sub-topic. Topic
-    name must have previosly been been resolved by #SharkMQ_create and
-    sub-topic should preferably have been created by #SharkMQ_createsub.
+/** Publish a message to a topic and, optionally, a subtopic. First resolve
+   the topic name with #SharkMQ_create. For a subtopic, we recommend
+   #SharkMQ_createsub.
     \see SharkMQ_publish
 */
    int publish(const void* data, int len, U32 tid, U32 subtid);
@@ -325,18 +325,17 @@ extern "C" {
 
 /** Create a secure SMQ client instance.
     \param o Uninitialized data of size sizeof(SharkMQ).
-    \param buf is used for internal management and must not be less
-    than 127 bytes and not smaller than the largest control
-    frame. Function SharkMQ_getMessage will return #SMQE_BUF_OVERFLOW if
-    the buffer is not sufficiently large.
-    \param bufLen buffer length.
+    \param buf Work buffer of at least 127 bytes. It must also hold the
+    largest control frame. If the frame does not fit, SharkMQ_getMessage
+    returns #SMQE_BUF_OVERFLOW.
+    \param bufLen Buffer length in bytes.
  */
 void SharkMQ_constructor(SharkMQ* o, U8* buf, U16 bufLen);
 
 #define SharkMQ_setProxy(o, proxyMA) (o)->proxy=proxyMA
 
-/** Bare metal configuration. This macro must be called immediately
-    after calling the constructor on bare metal systems.
+/** On bare-metal systems, call this macro immediately after the
+    constructor.
     \param o the #SharkMQ instance.
     \param ctx an #SeCtx instance.
  */
@@ -360,19 +359,16 @@ U8* SharkMQ_getSendBufPtr(SharkMQ* o);
 #define SharkMQ_getSendBufSize(o) (SharkSslCon_getEncBufSize((o)->scon) - 15)
 
 
-/** Initiate the SharkMQ server connection. The connection phase is
-    divided into two steps: (1) initiating and (2) connecting via
-    SharkMQ_connect.
+/** Start an SMQ connection. Call SharkMQ_connect to complete it.
     \param o the SharkMQ instance.
     \param scon SharkSslCon instance created by calling #SharkSsl_createCon.
-    \param url is a URL using the HTTPS scheme and this URL
-    must be to a server resource that initiates an SMQ connection.
-    \param rnd (out param) a random number created by the server. This
-    number can be used for securing hash based password encryption.
+    \param url HTTPS URL of the server resource that starts an SMQ
+    connection.
+    \param rnd Receives a random number from the server for use in a
+    hash-based password exchange.
     \return
 
-   - The return value is #SharkSslConTrust for any return value
-     greater than zero.
+   - A positive #SharkSslConTrust value after the handshake.
    - A negative return value is one of:  an error code from #se_connect, or
     a [SMQ error code](\ref SharkMQErrorCodes).
 
@@ -405,9 +401,9 @@ int SharkMQ_init(SharkMQ* o, SharkSslCon* scon, const char* url, U32* rnd);
     \param infoLen nonnegative length of info; use zero when info is NULL.
     The complete CONNECT frame (8+uidLen+credLen+infoLen bytes) must fit
     the TLS send buffer.
-    \param maxTlsFrameSize Request server limits TLS frame size to
-     this size. SMQ messages sent by server larger than this size is
-     split up into smaller chunks.  The value zero means don't care.
+    \param maxTlsFrameSize Ask the server to limit the size of each TLS
+    frame. The server splits larger SMQ messages into chunks. Use zero to
+    leave the choice to the server.
     \returns 0 only after acceptance. Returns SMQ_TIMEOUT while awaiting
     CONNACK; call again to continue waiting without resending CONNECT, using
     a bounded retry policy. Otherwise
@@ -433,8 +429,8 @@ int SharkMQ_connect(SharkMQ* o, const char* uid, int uidLen,
                     U16 maxTlsFrameSize);
 
 
-/** Gracefully close the connection. You cannot publish any messages
-    after calling this method.
+/** Close the connection gracefully. You cannot publish more messages after
+    this call.
     \param o the SharkMQ instance.
  */
 void SharkMQ_disconnect(SharkMQ* o);
@@ -454,8 +450,8 @@ void SharkMQ_destructor(SharkMQ* o);
     The response to SharkMQ_create is asynchronous and returned as status
     #SMQ_CREATEACK via #SharkMQ_getMessage.
 
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param topic const char *; required nonempty NUL-terminated name, borrowed for this call. Its bytes plus the 3-byte header must fit the TLS send buffer.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param topic Required nonempty NUL-terminated name, borrowed for this call. Its bytes plus the 3-byte header must fit the TLS send buffer.
  */
 int SharkMQ_create(SharkMQ* o, const char* topic);
 
@@ -465,8 +461,8 @@ int SharkMQ_create(SharkMQ* o, const char* topic);
     The response to SharkMQ_createsub is asynchronous and returned as status
     #SMQ_CREATESUBACK via #SharkMQ_getMessage.
 
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param subtopic const char *; required nonempty NUL-terminated name, borrowed for this call. Its bytes plus the 3-byte header must fit the TLS send buffer.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param subtopic Required nonempty NUL-terminated name, borrowed for this call. Its bytes plus the 3-byte header must fit the TLS send buffer.
  */
 int SharkMQ_createsub(SharkMQ* o, const char* subtopic);
 
@@ -476,59 +472,53 @@ int SharkMQ_createsub(SharkMQ* o, const char* subtopic);
     The response to SharkMQ_subscribe is asynchronous and returned as status
     #SMQ_SUBACK via #SharkMQ_getMessage.
 
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param topic const char *; required nonempty NUL-terminated name, borrowed for this call. Its bytes plus the 3-byte header must fit the TLS send buffer.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param topic Required nonempty NUL-terminated name, borrowed for this call. Its bytes plus the 3-byte header must fit the TLS send buffer.
  */
 int SharkMQ_subscribe(SharkMQ* o, const char* topic);
 
 
 /** Requests the broker to unsubscribe the client from a topic.
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param tid U32; broker topic ID to unsubscribe.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param tid Broker topic ID to unsubscribe.
  */
 int SharkMQ_unsubscribe(SharkMQ* o, U32 tid);
 
 
-/** Publish messages to a topic and optionally to a sub-topic. Topic
-    name must have previosly been been resolved by #SharkMQ_create and
-    sub-topic should preferably have been created by #SharkMQ_createsub.
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param data const void *; payload borrowed for the call, or NULL for a prepared zero-copy send buffer.
-    \param len int; payload length from 0 to 65520 bytes. A NULL data pointer requires len to fit SharkMQ_getSendBufSize.
-    \param tid U32; destination topic ID obtained from the broker.
-    \param subtid U32; subtopic ID, or zero when unused.
+/** Publish a message to a topic and, optionally, a subtopic. First resolve
+   the topic name with #SharkMQ_create. For a subtopic, we recommend
+   #SharkMQ_createsub.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param data Payload borrowed for the call, or NULL for a prepared zero-copy send buffer.
+    \param len Payload length from 0 to 65520 bytes. A NULL data pointer requires len to fit SharkMQ_getSendBufSize.
+    \param tid Destination topic ID obtained from the broker.
+    \param subtid Subtopic ID, or zero when unused.
  */
 int SharkMQ_publish(SharkMQ* o, const void* data, int len, U32 tid, U32 subtid);
 
 
-/** Publish a message in chunks and request the broker to assemble the
-    message before publishing to the subscriber(s). This method uses
-    the internal SharkSSL send buffer and sends the message as a chunk
-    when the internal buffer is full, thus sending the message as an
-    incomplete message to the broker. The message is assembled by the
-    broker when you flush the remaining bytes in the buffer by calling
-    #SharkMQ_pubflush.
+/** Append a string to a message. Each time the SharkSSL send buffer fills,
+    the client sends a fragment to the broker. Call #SharkMQ_pubflush to
+    send the last bytes. The broker assembles the fragments before it
+    publishes the message to subscribers.
 
     Finish this message before calling another send operation such as
     SharkMQ_publish, SharkMQ_create, or SharkMQ_subscribe.
 
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param str const char *; required NUL-terminated fragment, borrowed for the call. The terminator is not sent.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param str Required NUL-terminated fragment, borrowed for the call. The terminator is not sent.
  */
 int SharkMQ_wrtstr(SharkMQ* o, const char* str);
 
-/** Publish a message in chunks and request the broker to assemble the
-    message before publishing to the subscriber(s). This method uses
-    the internal SharkSSL send buffer and sends the message as a chunk
-    when the internal buffer is full, thus sending the message as an
-    incomplete message to the broker. The message is assembled by the
-    broker when you flush the remaining bytes in the buffer by calling
-    #SharkMQ_pubflush.
+/** Append bytes to a message. Each time the SharkSSL send buffer fills, the
+    client sends a fragment to the broker. Call #SharkMQ_pubflush to send
+    the last bytes. The broker assembles the fragments before it publishes
+    the message to subscribers.
 
 
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param data const void *; fragment bytes borrowed for this call; required when len is nonzero.
-    \param len int; nonnegative fragment length in bytes.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param data The function borrows these bytes for this call. Supply them when len is nonzero.
+    \param len Nonnegative fragment length in bytes.
  */
 int SharkMQ_write(SharkMQ* o,  const void* data, int len);
 
@@ -536,9 +526,9 @@ int SharkMQ_write(SharkMQ* o,  const void* data, int len);
     stored fragments as one message. This message is then published to
     topic 'tid', and sub-topic 'subtid'.
 
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param tid U32; destination topic ID obtained from the broker.
-    \param subtid U32; subtopic ID, or zero when unused.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param tid Destination topic ID obtained from the broker.
+    \param subtid Subtopic ID, or zero when unused.
 
     Example:
     \code
@@ -552,29 +542,25 @@ int SharkMQ_write(SharkMQ* o,  const void* data, int len);
 int SharkMQ_pubflush(SharkMQ* o, U32 tid, U32 subtid);
 
 
-/** Request the broker to provide change notification events when the
-    number of subscribers to a specific topic changes. Ephemeral topic
-    IDs can also be observed. The number of connected subscribers for
-    an ephemeral ID can only be one, which means the client is
-    connected. Receiving a change notification for an ephemeral ID
-    means the client has disconnected and that you no longer will get
-    any change notifications for the observed topic ID.
+/** Ask the broker to notify you when the subscriber count for a topic
+    changes. #SharkMQ_getMessage reports the change as #SMQ_SUBCHANGE.
 
-    Change notification events are received as #SMQ_SUBCHANGE via
-    #SharkMQ_getMessage.
+    You can also watch an ephemeral topic ID. It has one subscriber while
+    the client is connected. A notification means the client disconnected.
+    The broker sends no further notifications for that ID.
 
     Read the subscriber count from the SMQ_SUBCHANGE result as described
     by SharkMQ_getMessage. Observing a topic does not subscribe to its data.
 
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param tid U32; broker topic ID to observe.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param tid Broker topic ID to observe.
  */
 int SharkMQ_observe(SharkMQ* o, U32 tid);
 
 
 /** Stop receiving change notifications for a topic ID or ephemeral topic ID.
-    \param o SharkMQ *; required initialized, connected instance. Serialize calls and retain its application-supplied buffers and TLS connection.
-    \param tid U32; broker topic ID to unobserve.
+    \param o Your initialized, connected SharkMQ instance. Serialize calls and keep its buffers and TLS connection alive.
+    \param tid Broker topic ID to unobserve.
  */
 int SharkMQ_unobserve(SharkMQ* o, U32 tid);
 
@@ -593,18 +579,13 @@ int SharkMQ_unobserve(SharkMQ* o, U32 tid);
     message or a message fragment. See receiving large frames for details.
 
     <b>Receiving large frames:</b><br>
-    The SMQ protocol is frame based, but the function can return
-    a fragment before the complete SMQ frame is received if the
-    frame sent by the peer is larger than the provided buffer. The
-    frame length is returned in SharkMQ::frameLen and the data consumed
-    thus far is returned in SharkMQ::bytesRead. The complete frame is
-    consumed when frameLen == bytesRead.
+    If the frame exceeds the buffer size, the client can return the message
+    in parts. SharkMQ::frameLen gives the total frame length and
+    SharkMQ::bytesRead counts the bytes consumed so far. When frameLen ==
+    bytesRead, you have the whole frame.
 
-    <b>Note:</b> the default timeout value is set to one minute. You
-    can set the timeout value by setting SharkMQ::timeout to the
-    number of milliseconds you want to wait for incoming messages
-    before the timeout triggers. Note: Setting a long timeout may
-    interfere with the built in PING timer.
+    The default timeout is one minute. To change it, set SharkMQ::timeout in
+    milliseconds. A long timeout can interfere with the built-in PING timer.
 
     \returns
       \li < 0: An error or a control message such as #SMQ_SUBACK

@@ -1,6 +1,11 @@
 # Build rsyslog and its TLS module
 
-Build rsyslog to forward logs to a TLS collector. Install both the daemon and the `lmnsd_ossl.so` module. The module uses the profile headers in `include/openssl/` to connect rsyslog's stream driver to SharkSSL. We tested with rsyslog 8.2412.0.
+Build rsyslog to forward logs to a TLS collector. Install both the daemon and the `lmnsd_ossl.so` module. The module uses the profile headers in `include/openssl/` to connect rsyslog's stream driver to SharkSSL. The example uses rsyslog 8.2412.0.
+
+The log server (collector) must present a certificate that matches the
+server name your device expects. An encrypted stream alone cannot establish
+that identity. See \ref shark_basics_trust before you configure the CA file
+and permitted peer name.
 
 Extract rsyslog and install GCC, GNU Make, pkg-config and development packages for libestr, libfastjson and zlib. Run the commands from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL). Use paths without spaces. If you run this script from the full SDK, set `SHARKSSL_ROOT` to the standalone checkout.
 

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: TargConfig.h 7184 2026-12-14 07:52:58Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -113,8 +113,10 @@ U32 baGetUnixTime(void)
 }
 #endif  /* _SHARKSSL_C_ */
 
-/* Supply the port default, then load application options and validate the
- * final selection. The endian header defines the symbolic constants. */
+/**
+ * Supply the port default, then load application options and validate the
+ * final selection. The endian header defines the symbolic constants.
+ */
 #if !defined(PSP_ENDIAN) || !defined(MQX_BIG_ENDIAN) || !defined(MQX_LITTLE_ENDIAN)
 #error Missing MQX byte-order declaration
 #elif PSP_ENDIAN == MQX_BIG_ENDIAN

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: ZipFileSystem.h 7051 2026-12-01 21:43:08Z wini $
+ *   $Id: ZipFileSystem.h 7195 2026-12-15 01:44:42Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -46,18 +46,16 @@
 
     \brief Serve web files from a ZIP archive in [Minnow Server](@ref MSLib), the embedded HTTP and WebSocket server.
 
-    The optional ZipFileSystem plugin for the Minnow Server lets you
-    store the web presentation logic compressed in the
-    device. The compressed web pages are not
-    uncompressed on the device. The web pages are extracted from
-    within the ZIP file and sent "as is" to the browser. All modern
-    browsers uncompress "compressed" data received from the servers.
+    Store the device's web pages in a ZIP archive. Minnow Server sends each
+    compressed file directly to the browser, which decompresses it.
 
-    This checkout supplies ZipFileSystem.c and ZipFileSystem.h. Building
-    the adapter also requires the separately supplied ZipFileIterator.h
-    and its implementation, including [ZipReader](https://realtimelogic.com/ba/doc/en/C/reference/html/structZipReader.html), the interface for reading stored ZIP bytes, plus ZipContainer,
-    CentralDirIterator, and ZipFileInfo. Those external APIs and their
-    build instructions belong to the ZIP reader package's documentation.
+    The SDK includes ZipFileSystem.c and ZipFileSystem.h. To build the
+    adapter, you also need ZipFileIterator.h and its implementation from the
+    separate ZIP reader package. That package supplies
+    [ZipReader](https://realtimelogic.com/ba/doc/en/C/reference/html/structZipReader.html)
+    to read the stored bytes, along with ZipContainer, CentralDirIterator
+    and ZipFileInfo. See the package documentation for the API and build
+    instructions.
 @{
 */
 
@@ -76,9 +74,9 @@ extern "C" {
 /**
 Initializes the ZIP File System and returns an MSFetchPage callback function.
 
-\param zfs ZipFileSystem *; required caller-owned filesystem context retained while its page handler is installed.
+\param zfs Required caller-owned filesystem context retained while its page handler is installed.
 
-\param zipReader ZipReader *; required caller-owned initialized reader retained with zfs and its ZIP data.
+\param zipReader Required caller-owned initialized reader retained with zfs and its ZIP data.
 
 The reader connects the adapter to stored ZIP bytes. Supply an initialized
 reader using the external ZIP reader package's documented construction and

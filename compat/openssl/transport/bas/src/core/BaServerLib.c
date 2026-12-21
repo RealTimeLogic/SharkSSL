@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: BaServerLib.c 7038 2026-11-30 20:47:21Z wini $
+ *   $Id: BaServerLib.c 7198 2026-12-16 14:29:00Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2002 - 2026
  *
@@ -376,7 +376,7 @@ baParseDate(const char* str)
  *                         baB64Decode
  ***************************************************************************/
 
-static const int b64DecodeTable[256] = {
+static const signed char b64DecodeTable[256] = {
    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,  /* 00-0F */
    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,  /* 10-1F */
    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,62,-1,62,-1,63,  /* 20-2F: B64 and B64URL */
@@ -959,12 +959,46 @@ baTime2ISO8601(const BaTimeEx* tex, char* str, size_t len)
 }
 
 
-static BaBool
-httpChunkToken(U8 c)
+BaBool
+httpTokenChar(U8 c)
 {
-   return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
-      (c >= 'A' && c <= 'Z') ||
-      (c && strchr("!#$%&'*+-.^_`|~", c) != 0);
+   /* One bit per ASCII character avoids a punctuation-string search. */
+   static const U8 chars[16]={
+      0x00,0x00,0x00,0x00,0xFA,0x6C,0xFF,0x03,
+      0xFE,0xFF,0xFF,0xC7,0xFF,0xFF,0xFF,0x57
+   };
+   return (unsigned)((c|32)-'a')<26 ||
+      (c<128 && (chars[c>>3] & (1U << (c&7)))!=0);
+}
+
+/* Field names and chunk extensions use the same RFC 9110 token grammar. */
+BaBool
+httpValidFieldName(const char* name)
+{
+   if(!name || !*name)
+      return FALSE;
+   for(; *name; name++)
+   {
+      if(!httpTokenChar((U8)*name))
+         return FALSE;
+   }
+   return TRUE;
+}
+
+
+/* Allow visible characters, SP, HTAB and opaque bytes above ASCII. */
+BaBool
+httpValidFieldValue(const char* value)
+{
+   if(!value)
+      return FALSE;
+   for(; *value; value++)
+   {
+      U8 c=(U8)*value;
+      if((c < 0x20 && c != '\t') || c == 0x7F)
+         return FALSE;
+   }
+   return TRUE;
 }
 
 
@@ -996,7 +1030,7 @@ httpParseChunkSize(const U8* ptr, const U8* end)
       if(ptr == end || *ptr++ != ';') return -1;
       while(ptr < end && (*ptr == ' ' || *ptr == '\t')) ptr++;
       start=ptr;
-      while(ptr < end && httpChunkToken(*ptr)) ptr++;
+      while(ptr < end && httpTokenChar(*ptr)) ptr++;
       if(ptr == start) return -1;
       start=ptr;
       while(ptr < end && (*ptr == ' ' || *ptr == '\t')) ptr++;
@@ -1023,7 +1057,7 @@ httpParseChunkSize(const U8* ptr, const U8* end)
          else
          {
             start=ptr;
-            while(ptr < end && httpChunkToken(*ptr)) ptr++;
+            while(ptr < end && httpTokenChar(*ptr)) ptr++;
             if(ptr == start) return -1;
          }
       }

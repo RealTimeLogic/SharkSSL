@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslConfigEndian.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: SharkSslConfigEndian.h 7184 2026-12-14 07:52:58Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -33,7 +33,7 @@
  ****************************************************************************
  */
 
-/*
+/**
  * Resolve and validate SharkSSL byte order.
  *
  * Ports supply their default before including this header. Define the fixed

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOpenSSL.c 7160 2026-12-12 21:53:06Z wini $
+ *   $Id: SharkSslOpenSSL.c 7197 2026-12-16 03:17:05Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -16939,8 +16939,12 @@ static int load(SSL_CTX* ctx, const char* path, SharkSslOsslPemType type)
       return 0;
    }
    if (fseek(file, 0, SEEK_END) || (length = ftell(file)) <= 0 ||
-       length > (type == SharkSslOsslPem_Authorities ? SHARKSSL_OSSL_TLS_CA_INPUT_LIMIT :
-                 SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT) || fseek(file, 0, SEEK_SET))
+       (unsigned long)length > (type == SharkSslOsslPem_Authorities ?
+                               SHARKSSL_OSSL_TLS_CA_INPUT_LIMIT : SHARKSSL_OSSL_TLS_PEM_FILE_LIMIT) ||
+#if SIZE_MAX <= SHARKSSL_OSSL_TLS_CA_INPUT_LIMIT
+       (unsigned long)length >= SIZE_MAX ||
+#endif
+       fseek(file, 0, SEEK_SET))
    {
       fclose(file);
       ERR_raise(ERR_LIB_PEM, SHARKSSL_OSSL_R_IO_FAILURE);

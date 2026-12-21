@@ -1,6 +1,11 @@
 # Build the Net-SNMP client
 
-Use `snmpget` to read a device value over UDP with SNMPv3 authentication and optional encryption. We tested with Net-SNMP 5.9.4.
+Use `snmpget` to read a device value over UDP with SNMPv3 authentication and optional encryption. The example uses Net-SNMP 5.9.4.
+
+Simple Network Management Protocol (SNMP) lets you query a device's
+management agent. This build uses SNMPv3's own authentication and privacy
+(encryption) functions without TLS. See \ref shark_basics_crypto for how
+message authentication differs from encryption.
 
 Extract Net-SNMP and install GCC, GNU Make and pkg-config. Run the commands from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL). Use paths without spaces. If you run this script from the full SDK, set `SHARKSSL_ROOT` to the standalone checkout.
 

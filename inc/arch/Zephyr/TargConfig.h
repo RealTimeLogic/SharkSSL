@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: TargConfig.h 7184 2026-12-14 07:52:58Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -33,7 +33,7 @@
  ****************************************************************************
  */
 
-/*
+/**
  *   Standalone SharkSSL port based on inc/arch/_template/TargConfig.h.
  */
 

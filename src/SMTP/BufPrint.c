@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: BufPrint.c 7038 2026-11-30 20:47:21Z wini $
+ *   $Id: BufPrint.c 7198 2026-12-16 14:29:00Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2002 - 2026
  *
@@ -270,13 +270,10 @@ BufPrint_write(BufPrint* o, const void* buf, int len)
 }
 
 
-BA_API int
-BufPrint_b64Encode(BufPrint* o, const void* source, S32 slen)
+static int
+BufPrint_encode64(BufPrint* o, const void* source, S32 slen,
+                  const char* b64alpha, BaBool padding)
 {
-   static const char b64alpha[] = {
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-   };
-
    const U8* src = (const U8*)source;
 
    while( slen >= 3 )
@@ -291,31 +288,37 @@ BufPrint_b64Encode(BufPrint* o, const void* source, S32 slen)
       src += 3;
       slen -= 3;
    }
-   switch(slen)
+   if(slen == 1 || slen == 2)
    {
-      case 2:
-         if(BufPrint_putc(o, b64alpha[src[0]>>2]) < 0 ||
-            BufPrint_putc(o, b64alpha[(src[0] & 0x03)<<4 | src[1]>>4]) < 0 ||
-            BufPrint_putc(o, b64alpha[(src[1] & 0x0F)<<2]) < 0 ||
-            BufPrint_putc(o, (U8)'=') < 0)
-         {
+      U8 second = slen == 2 ? src[1] : 0;
+      if(BufPrint_putc(o, b64alpha[src[0]>>2]) < 0 ||
+         BufPrint_putc(o, b64alpha[(src[0] & 0x03)<<4 | second>>4]) < 0)
+         return -1;
+      if(slen == 2)
+      {
+         if(BufPrint_putc(o, b64alpha[(second & 0x0F)<<2]) < 0 ||
+            (padding && BufPrint_putc(o, (U8)'=') < 0))
             return -1;
-         }
-         break;
-
-      case 1:
-         if(BufPrint_putc(o, b64alpha[src[0]>>2]) < 0 ||
-            BufPrint_putc(o, b64alpha[(src[0] & 0x03)<<4]) < 0 ||
-            BufPrint_write(o,"==",2) < 0)
-         {
-            return -1;
-         }
-         break;
-
-      default:
-         baAssert(slen == 0);
+      }
+      else if(padding && BufPrint_write(o,"==",2) < 0)
+         return -1;
+   }
+   else
+   {
+      baAssert(slen == 0);
    }
    return 0;
+}
+
+
+BA_API int
+BufPrint_b64Encode(BufPrint* o, const void* source, S32 slen)
+{
+   static const char b64alpha[] = {
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+   };
+
+   return BufPrint_encode64(o, source, slen, b64alpha, TRUE);
 }
 
 
@@ -326,45 +329,7 @@ BufPrint_b64urlEncode(BufPrint* o, const void* source, S32 slen, BaBool padding)
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
    };
 
-   const U8* src = (const U8*)source;
-
-   while( slen >= 3 )
-   {
-      if(BufPrint_putc(o,b64alpha[*src>>2]) < 0 ||
-         BufPrint_putc(o,b64alpha[(*src&0x03)<<4 | src[1]>>4])  < 0 ||
-         BufPrint_putc(o,b64alpha[(src[1]&0x0F)<<2 | src[2]>>6])  < 0 ||
-         BufPrint_putc(o, b64alpha[src[2] & 0x3F])  < 0)
-      {
-         return -1;
-      }
-      src += 3;
-      slen -= 3;
-   }
-   switch(slen)
-   {
-      case 2:
-         if(BufPrint_putc(o, b64alpha[src[0]>>2]) < 0 ||
-            BufPrint_putc(o, b64alpha[(src[0] & 0x03)<<4 | src[1]>>4]) < 0 ||
-            BufPrint_putc(o, b64alpha[(src[1] & 0x0F)<<2]) < 0 ||
-            (padding ? BufPrint_putc(o, (U8)'=') : 0) < 0)
-         {
-            return -1;
-         }
-         break;
-
-      case 1:
-         if(BufPrint_putc(o, b64alpha[src[0]>>2]) < 0 ||
-            BufPrint_putc(o, b64alpha[(src[0] & 0x03)<<4]) < 0 ||
-            (padding ? BufPrint_write(o,"==",2) : 0) < 0)
-         {
-            return -1;
-         }
-         break;
-
-      default:
-         baAssert(slen == 0);
-   }
-   return 0;
+   return BufPrint_encode64(o, source, slen, b64alpha, padding);
 }
 
 

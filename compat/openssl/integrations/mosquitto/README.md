@@ -1,6 +1,11 @@
 # Build the Mosquitto broker and clients
 
-Build an MQTT broker, a publisher and a subscriber that use SharkSSL for certificate-based TLS. You can use the same build to obtain the static client library. We tested with Mosquitto 2.0.21.
+Build an MQTT broker, a publisher and a subscriber that use SharkSSL for certificate-based TLS. You can use the same build to obtain the static client library. The example uses Mosquitto 2.0.21.
+
+The publisher and subscriber connect as TLS clients. The broker acts as the
+TLS server and routes messages to subscribers by topic. Its policy controls
+topic permissions. See \ref shark_basics_trust for the certificates and
+trusted CAs each side needs.
 
 Extract Mosquitto and install GCC and GNU Make. Run the commands from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL). Use paths without spaces. If you run this script from the full SDK, set `SHARKSSL_ROOT` to the standalone checkout.
 

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: TargConfig.h 7184 2026-12-14 07:52:58Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -121,8 +121,10 @@ typedef struct ThreadMutexBase
 #endif
 
 
-/* Supply the port default, then load application options and validate the
- * final selection. The endian header defines the symbolic constants. */
+/**
+ * Supply the port default, then load application options and validate the
+ * final selection. The endian header defines the symbolic constants.
+ */
 #ifndef BA_BYTE_ORDER
 #define BA_BYTE_ORDER BA_BYTE_ORDER_LITTLE_ENDIAN
 #endif

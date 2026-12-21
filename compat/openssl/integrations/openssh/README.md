@@ -1,8 +1,14 @@
 # Build the OpenSSH clients
 
-<!-- $Id: README.md 7159 2026-12-12 21:38:21Z wini $ -->
+<!-- $Id: README.md 7224 2026-12-19 17:40:47Z wini $ -->
 
-Build `ssh` and `sftp` with RSA authentication. We tested with OpenSSH Portable 9.9p2.
+Build `ssh` and `sftp` with RSA authentication. The example uses OpenSSH Portable 9.9p2.
+
+Use Secure Shell (SSH) for remote login and SSH File Transfer Protocol
+(SFTP) to transfer files. Both use the adapter's cryptographic operations
+within SSH, without TLS. The host key identifies the server. The login key
+authenticates the client. See \ref shark_basics_crypto for signatures and
+key exchange.
 
 Install GCC, GNU Make and binutils. Pass your OpenSSH Portable `.tar.gz`
 archive directly to the script and choose a build path without spaces.

@@ -2,7 +2,12 @@
 
 Build NTPsec's `ntpd` to synchronize a device clock using Network Time Security (NTS). The client uses TLS 1.3 and P-256 to establish the keys that authenticate time packets.
 
-We tested with NTPsec 1.2.3.
+TLS protects the initial key exchange. The exporter in \ref SharkSslOpenSslInfo_exporter supplies the keying material that NTS uses to
+authenticate later time packets. See \ref shark_basics_connection for the
+handshake and \ref shark_basics_trust for certificate and clock
+requirements.
+
+The example uses NTPsec 1.2.3.
 
 Extract the NTPsec sources and run the commands from the SharkSSL root. Install a C compiler,
 GNU binutils, Python 3, Bison and pkg-config for NTPsec's waf build.

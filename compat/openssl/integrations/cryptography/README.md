@@ -12,7 +12,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: README.md 7159 2026-12-12 21:38:21Z wini $
+ *   $Id: README.md 7224 2026-12-19 17:40:47Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -37,9 +37,13 @@
 
 Choose the Rust or Python instructions below. Each build script selects the required options for `compat/openssl/SharkSslOpenSSL.c`.
 
+These builds provide cryptographic operations without a TLS connection. To
+verify a signature, use the public key your application intended to trust.
+See \ref shark_basics_crypto for signatures and key agreement and \ref shark_basics_formats for key containers.
+
 ## Verify RSA signatures in Rust
 
-This Linux build creates an RSA public key from its modulus and exponent and verifies PKCS#1 v1.5 signatures with SHA-256. We tested with the Rust packages `openssl` 0.10.68 and `openssl-sys` 0.9.104.
+This Linux build creates an RSA public key from its modulus and exponent and verifies PKCS#1 v1.5 signatures with SHA-256. The example uses the Rust packages `openssl` 0.10.68 and `openssl-sys` 0.9.104.
 
 Start Bash in the SharkSSL root with GCC, GNU binutils and Cargo installed. When cross-compiling for 64-bit Arm Linux, [set up the target compiler first](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslIntegrations.html#SharkSslOpenSslRustArm).
 
@@ -65,7 +69,7 @@ cargo rustc --release -- "${args[@]}" -C "link-arg=$OPENSSL_DIR/lib/libcrypto.a"
 
 ## Build the Python package
 
-Use the **full SharkSSL SDK** on x86-64 or 64-bit Arm Linux to generate RSA keys, sign and verify data with ECDSA, or derive a shared secret with ECDH. Python's standard `ssl` module stays unchanged. We tested with `cryptography` 44.0.2.
+Use the **full SharkSSL SDK** on x86-64 or 64-bit Arm Linux to generate RSA keys, sign and verify data with ECDSA, or derive a shared secret with ECDH. Python's standard `ssl` module stays unchanged. The Python example uses `cryptography` 44.0.2.
 
 Install GCC, GNU binutils, Rust with Cargo, and Python with its development headers and `venv`. From the SDK root, pass the path to your `cryptography` source archive (`.tar.gz`) and a new build directory to the script.
 

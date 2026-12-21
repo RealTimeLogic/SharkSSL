@@ -1,8 +1,13 @@
 # Build the strongSwan X25519 plugin
 
-<!-- $Id: README.md 7159 2026-12-12 21:38:21Z wini $ -->
+<!-- $Id: README.md 7224 2026-12-19 17:40:47Z wini $ -->
 
-Build the SharkSSL X25519 key exchange plugin for strongSwan. The plugin uses strongSwan's upstream X25519 implementation and registers it under the name `sharkssl`. Other strongSwan plugins provide authentication, certificate handling and the remaining IKEv2 algorithms. We tested with strongSwan 5.9.14.
+Build the SharkSSL X25519 key exchange plugin for strongSwan. The plugin uses strongSwan's upstream X25519 implementation and registers it under the name `sharkssl`. Other strongSwan plugins provide authentication, certificate handling and the remaining IKEv2 algorithms. The example uses strongSwan 5.9.14.
+
+Internet Key Exchange version 2 (IKEv2) negotiates the keys and settings
+that IP Security (IPsec) uses to protect network traffic. An IKE proposal
+lists the algorithms you allow. This plugin adds one key-exchange option. It
+provides neither peer authentication nor a TLS stack. See \ref shark_basics_crypto.
 
 Install GCC, GNU Make, binutils, GNU tar with bzip2 and the GMP development package. Pass your `.tar.bz2` release archive and a new directory under an existing parent.
 

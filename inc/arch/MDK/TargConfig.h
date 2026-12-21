@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: TargConfig.h 7050 2026-12-01 19:13:16Z wini $
+ *   $Id: TargConfig.h 7184 2026-12-14 07:52:58Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2016 - 2026
  *
@@ -66,9 +66,10 @@ void sharkAssert(const char* file, int line)
 
 
 
-/* The following is not required by SharkSSL, but is used by some of
-   the examples.
-*/
+/**
+ * The following is not required by SharkSSL, but is used by some of
+ * the examples.
+ */
 
 #ifndef TRUE
 #define TRUE  1
@@ -130,7 +131,8 @@ typedef signed   long long S64;
 #endif
 typedef U8 BaBool;
 
-/* Application clock: advancing seconds, with UTC Unix time required when
+/**
+ * Application clock: advancing seconds, with UTC Unix time required when
  * SHARKSSL_CHECK_DATE is enabled. Repeated reads must not advance the clock.
  * Supply this function, or define baGetUnixTime before including this header
  * to map it to an application-declared function with the same contract.
@@ -209,8 +211,10 @@ void umm_init(void)
 #endif
 
 
-/* Supply the port default, then load application options and validate the
- * final selection. The endian header defines the symbolic constants. */
+/**
+ * Supply the port default, then load application options and validate the
+ * final selection. The endian header defines the symbolic constants.
+ */
 #ifdef __ARM_BIG_ENDIAN
 #ifndef BA_BYTE_ORDER
 #define BA_BYTE_ORDER BA_BYTE_ORDER_BIG_ENDIAN

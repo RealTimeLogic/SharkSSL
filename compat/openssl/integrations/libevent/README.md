@@ -1,6 +1,10 @@
 # Build the Libevent TLS transport
 
-Use Libevent to add TLS to a socket or filter bufferevent. Build the upstream event core and compile its OpenSSL transport against SharkSSL. We tested with Libevent 2.1.12-stable.
+Use Libevent to add TLS to a socket or filter bufferevent. Build the upstream event core and compile its OpenSSL transport against SharkSSL. The example uses Libevent 2.1.12-stable.
+
+A Libevent bufferevent queues input and output and calls your code as I/O
+progresses. The TLS transport encrypts the stream. One event may cover only
+part of a message, so follow the TLS retry result in each callback. See \ref shark_basics_io.
 
 Install CMake, Ninja and a C compiler. Set `src` to your Libevent source directory. From the SharkSSL root, build the hosted adapter in a new directory, then build Libevent with socket support.
 

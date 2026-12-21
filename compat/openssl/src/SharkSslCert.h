@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslCert.h 7157 2026-12-12 12:40:24Z gianluca $
+ *   $Id: SharkSslCert.h 7206 2026-12-16 21:54:06Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -173,10 +173,17 @@ U8 SharkSslCert_validateBlob(SharkSslCert cert, U32 len);
  *  - then 4 bits are the format:  see above
  *  - the 8 LSbits are, in words, the exponent length (RSA) or the private key length (EC)
  */
+#if SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT
+/* A composite key stores both components in mod and has no separate exponent. */
+#define SHARKSSL_EXPLEN_LENGTH_BYTE(e)             ((SHARKSSL_EXPLEN_GET_FORMAT(e) == SHARKSSL_EXPLEN_COMPOSITE_PUB_FORMAT) ? 0 : ((e) & 0x00FF))
+#else
 #define SHARKSSL_EXPLEN_LENGTH_BYTE(e)             ((e) & 0x00FF)
+#endif
 #if SHARKSSL_ENABLE_MLDSA_SIGN
-/* Private ML-DSA: 32 denotes a seed as before; the larger lengths
- * encode the expanded key in 32-byte units (80, 126 or 153). */
+/**
+ * Private ML-DSA: 32 denotes a seed as before; the larger lengths
+ * encode the expanded key in 32-byte units (80, 126 or 153).
+ */
 #define SHARKSSL_EXPLEN_GET_EXPLEN(e) ((U16)((SHARKSSL_EXPLEN_GET_FORMAT(e) == SHARKSSL_EXPLEN_KEYTYPE_MLDSA && \
    SHARKSSL_EXPLEN_LENGTH_BYTE(e) > 32) ? SHARKSSL_EXPLEN_LENGTH_BYTE(e) * 32 : SHARKSSL_EXPLEN_LENGTH_BYTE(e)))
 #else
@@ -193,9 +200,13 @@ U8 SharkSslCertKey_validMldsaLengths(U16 expLen, U16 publicLen);
 #define SHARKSSL_EXPLEN_KEYTYPE_EDDSA              0x4
 #define SHARKSSL_EXPLEN_KEYTYPE_MLDSA              0x6
 #if SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT
-/* The odd type identifies a parsed composite key, including both components. */
-#define SHARKSSL_EXPLEN_KEYTYPE_MLDSA_P256         0x7
-#define SHARKSSL_EXPLEN_COMPOSITE_PUB_FORMAT       (SHARKSSL_EXPLEN_PUBLIC_KEY | SHARKSSL_EXPLEN_KEYTYPE_MLDSA_P256)
+/**
+ * For parsed composite public keys the low byte stores the SPKI profile ID.
+ * Profiles with identical key encodings can specify different signatures.
+ */
+#define SHARKSSL_EXPLEN_KEYTYPE_MLDSA_COMPOSITE    0x7
+#define SHARKSSL_EXPLEN_COMPOSITE_PUB_FORMAT       (SHARKSSL_EXPLEN_PUBLIC_KEY | SHARKSSL_EXPLEN_KEYTYPE_MLDSA_COMPOSITE)
+#define SHARKSSL_EXPLEN_COMPOSITE_PUB(id)          ((SHARKSSL_EXPLEN_COMPOSITE_PUB_FORMAT << 8) | (id))
 #endif
 #define SHARKSSL_EXPLEN_KEYTYPE_MASK               0x6
 #define SHARKSSL_EXPLEN_PUBLIC_KEY                 0x8
@@ -215,7 +226,7 @@ U8 SharkSslCertKey_validMldsaLengths(U16 expLen, U16 publicLen);
 #define SHARKSSL_EXPLEN_IS_PUBKEY(e)               (SHARKSSL_EXPLEN_GET_FORMAT(e) & SHARKSSL_EXPLEN_PUBLIC_KEY)
 #if SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT
 #define SHARKSSL_EXPLEN_GET_KEYTYPE(e)             ((SHARKSSL_EXPLEN_COMPOSITE_PUB_FORMAT == SHARKSSL_EXPLEN_GET_FORMAT(e)) ? \
-                                                   SHARKSSL_EXPLEN_KEYTYPE_MLDSA_P256 : (SHARKSSL_EXPLEN_GET_FORMAT(e) & SHARKSSL_EXPLEN_KEYTYPE_MASK))
+                                                   SHARKSSL_EXPLEN_KEYTYPE_MLDSA_COMPOSITE : (SHARKSSL_EXPLEN_GET_FORMAT(e) & SHARKSSL_EXPLEN_KEYTYPE_MASK))
 #else
 #define SHARKSSL_EXPLEN_GET_KEYTYPE(e)             (SHARKSSL_EXPLEN_GET_FORMAT(e) & SHARKSSL_EXPLEN_KEYTYPE_MASK)
 #endif
@@ -278,12 +289,12 @@ U8 SharkSslCertKey_validMldsaLengths(U16 expLen, U16 publicLen);
 
 typedef struct SharkSslCSCert
 {
-      DoubleLink super;
-      U8 *ptr;  /* points to the byte sequence ASN.1 format of the cert */
-      char name[SHARKSSL_MAX_SNAME_LEN + 1];  /* subject name of the CA */
-      #if SHARKSSL_UNALIGNED_MALLOC
-      U8 *mem;
-      #endif
+   DoubleLink super;
+   U8 *ptr;  /* points to the byte sequence ASN.1 format of the cert */
+   char name[SHARKSSL_MAX_SNAME_LEN + 1];  /* subject name of the CA */
+   #if SHARKSSL_UNALIGNED_MALLOC
+   U8 *mem;
+   #endif
 } SharkSslCSCert;
 
 #endif  /* SHARKSSL_ENABLE_CERTSTORE_API */
@@ -301,7 +312,6 @@ typedef struct SharkSslCSCert
 #define SHARKSSL_SIGNATUREALGORITHM_MLDSA65        0x0B
 #define SHARKSSL_SIGNATUREALGORITHM_MLDSA44        0x0C
 #define SHARKSSL_SIGNATUREALGORITHM_MLDSA87        0x0D
-#define SHARKSSL_SIGNATUREALGORITHM_MLDSA_P256     0x0F
 
 #define SHARKSSL_OID_EC_PUBLIC_KEY                 0x0C  /* _getAlgoID in SharkSslCert.c */
 
@@ -313,6 +323,7 @@ typedef struct SharkSslCSCert
 #define SHARKSSL_HASHALGORITHM_SHA256              SHARKSSL_HASHID_SHA256
 #define SHARKSSL_HASHALGORITHM_SHA384              SHARKSSL_HASHID_SHA384
 #define SHARKSSL_HASHALGORITHM_SHA512              SHARKSSL_HASHID_SHA512
+#define SHARKSSL_HASHALGORITHM_SHAKE256_512        0x07  /* RFC 10073 Ed448 pre-hash */
 #define SHARKSSL_HASHALGORITHM_TLS_MD5_SHA1        0xEE  /* internal usage */
 /* - */
 
@@ -324,10 +335,10 @@ typedef struct SharkSslCertKey
 } SharkSslCertKey;
 
 #if SHARKSSL_ENABLE_MLDSA_COMPOSITE_CERT
-const struct SharkSslCompositeP256 *SharkSslCertKey_compositeP256Profile(const SharkSslCertKey *key, U8 hashAlgo);
+const struct SharkSslCompositeProfile *SharkSslCertKey_compositeProfile(const SharkSslCertKey *key, U8 signatureAlgo);
 #endif
 
-#if   SHARKSSL_USE_SHA_512
+#if   (SHARKSSL_USE_SHA_512 || SHARKSSL_HAS_MLDSA_ED448_CERT)
 #define SHARKSSL_MAX_HASH_LEN  SHARKSSL_SHA512_HASH_LEN
 #elif SHARKSSL_USE_SHA_384
 #define SHARKSSL_MAX_HASH_LEN  SHARKSSL_SHA384_HASH_LEN
@@ -337,19 +348,21 @@ const struct SharkSslCompositeP256 *SharkSslCertKey_compositeP256Profile(const S
 
 typedef struct SharkSslSignature  /* for TLS - not strictly RayCrypto */
 {
+   U8 *signature;
+   #if (SHARKSSL_ENABLE_EDDSA || SHARKSSL_ENABLE_MLDSA_CERT)
+   const U8 *message;
+   #endif
    #if (SHARKSSL_MAX_HASH_LEN > (SHARKSSL_MD5_HASH_LEN + SHARKSSL_SHA1_HASH_LEN))
    U8 hash[SHARKSSL_MAX_HASH_LEN];
    #else
    U8 hash[SHARKSSL_MD5_HASH_LEN + SHARKSSL_SHA1_HASH_LEN];
    #endif
-   U8 *signature;
+   #if (SHARKSSL_ENABLE_EDDSA || SHARKSSL_ENABLE_MLDSA_CERT)
+   U32 messageLen;
+   #endif
    U16 signLen;
    U8  signatureAlgo;
    U8  hashAlgo;
-   #if (SHARKSSL_ENABLE_EDDSA || SHARKSSL_ENABLE_MLDSA_CERT)
-   const U8 *message;
-   U32 messageLen;
-   #endif
 } SharkSslSignature;
 
 
@@ -457,13 +470,19 @@ int SharkSslECDSAParam_ECDSAEx(const SharkSslECDSAParam *ecdsa, void *nonceHandl
 U16 SharkSslCertKey_ECDSA_siglen(SharkSslCertKey *certKey);
 #endif
 
-#if SHARKSSL_ENABLE_CA_LIST
+/* A native message verifier can use the signature code without the X.509 parser. */
+#define SHARKSSL_HAS_CERT_PARSER ((SHARKSSL_SSL_CLIENT_CODE && SHARKSSL_HAS_X509) || SHARKSSL_SSL_SERVER_CODE || \
+                                  SHARKSSL_ENABLE_CSR_SIGNING || SHARKSSL_SSL_TOOLS_CODE || SHARKSSL_ENABLE_SIGNER_CHAIN)
+
+#if (SHARKSSL_ENABLE_CA_LIST && SHARKSSL_HAS_CERT_PARSER)
 U8   SharkSslCAList_validate(SharkSslCAList, U32);
 #endif
 
 #if SHARKSSL_ENABLE_PEM_API
-/* Borrow a key-only vector from sharkssl_PEMEx and attach a PEM chain.
-   The caller owns the separate result on success. Failure leaves *out NULL. */
+/**
+ * Borrow a key-only vector from sharkssl_PEMEx and attach a PEM chain.
+ * The caller owns the separate result on success. Failure leaves *out NULL.
+ */
 SHARKSSL_API sharkssl_PEM_RetVal sharkssl_PEM_attachCerts(const char *certPEM, SharkSslCert key, SharkSslCert *out);
 #endif
 
@@ -479,9 +498,11 @@ int  SharkSslSignParam_verify(const SharkSslSignParam*);
 /* Set preserveSignature when the original signature bytes must remain intact. */
 int  SharkSslSignParam_verifyCertSignature(SharkSslSignParam*, const SharkSslSignature*, U8 preserveSignature);
 #if (SHARKSSL_ENABLE_RSA && SHARKSSL_ENABLE_RSASSA_PSS && (!SHARKSSL_PSA_CONSUMER))
-/* Private software PSS operations. Nonnegative salt lengths are exact byte
+/**
+ * Private software PSS operations. Nonnegative salt lengths are exact byte
  * counts. AUTO signs with the maximum and discovers the length on verify.
- * The caller provides modulus-sized writable signature storage. */
+ * The caller provides modulus-sized writable signature storage.
+ */
 #define SHARKSSL_PSS_SALT_DIGEST           (-1)
 #define SHARKSSL_PSS_SALT_AUTO             (-2)
 #define SHARKSSL_PSS_SALT_MAX              (-3)
@@ -518,7 +539,7 @@ U8   SharkSslCertKey_validateECDSACertPSA(const SharkSslCertKey*, SharkSslCert, 
 #if (SHARKSSL_ENABLE_EDDSA && SHARKSSL_PSA_CONSUMER)
 U8   SharkSslCertKey_validateEdDSACertPSA(const SharkSslCertKey*, SharkSslCert, psa_key_id_t);
 #endif
-#if SHARKSSL_ENABLE_CLIENT_AUTH
+#if (SHARKSSL_ENABLE_CLIENT_AUTH && SHARKSSL_HAS_CERT_PARSER)
 U8   SharkSslCert_CAfound(SharkSslCert, U8*, U16);
 #endif
 #if (SHARKSSL_TLS_1_2 && SHARKSSL_TLS_1_3)

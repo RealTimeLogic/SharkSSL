@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: selib.h 7051 2026-12-01 21:43:08Z wini $
+ *   $Id: selib.h 7195 2026-12-15 01:44:42Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -97,10 +97,9 @@ separate file: #se_bind, #se_accept, #se_connect, #se_close,
 /** Infinite wait time option for socket read functions.
  */
 #ifndef NO_BSD_SOCK
-/** The SOCKET object/handle defaults to 'int' when using a BSD compatible
-    TCP/IP stack. A platform may define a pointer-sized SOCKET before this
-    default. Non BSD compatible TCP IP stacks must set the macro NO_BSD_SOCK
-    and define the SOCKET object. See the header file selib.h for details.
+/** On BSD-compatible stacks, SOCKET defaults to int. A platform can define
+    a pointer-sized SOCKET before this default. For other TCP/IP stacks,
+    define NO_BSD_SOCK and supply your own SOCKET type. See selib.h.
 */
 #ifndef SOCKET
 #define SOCKET int
@@ -124,7 +123,7 @@ separate file: #se_bind, #se_accept, #se_connect, #se_close,
 extern "C" {
 #endif
 
-/** Disable/enable the trace when XPRINTF is defined
+/** Enable or disable tracing in builds with XPRINTF.
  */ 
 #if XPRINTF
 void se_disableTrace(int disable);
@@ -133,7 +132,7 @@ void se_disableTrace(int disable);
 #endif
 
 
-/** Print the selected ciphersuite 
+/** Print the selected cipher suite.
  */
 #if XPRINTF && SHARKSSL_ENABLE_INFO_API
 void printCiphersuite(U16 cipherSuite);
@@ -143,29 +142,26 @@ void printCiphersuite(U16 cipherSuite);
 
 
 /**
-   Performs the initial SSL handshaking using an asymmetric cipher in
-   order to establish cipher settings and a shared key for the session.
+   Run the initial TLS handshake to negotiate cipher settings and establish
+   shared keys. By default, SharkSslCon_trusted checks the chain, the
+   expected name (including supported Subject Alternative Names) and, if
+   configured, the dates. The optional BASIC_TRUST_CHECK example checks only
+   the subject common name and the CA result. It skips SAN and date checks.
 
-   By default this calls SharkSslCon_trusted to report chain, expected-name,
-   and configured date checks, including supported Subject Alternative Names.
-   The optional BASIC_TRUST_CHECK example setting instead compares only the
-   subject common name and CA result; it does not implement SAN/date checks.
-   A positive handshake result is a SharkSslConTrust value, not automatic
-   application approval of the peer. Apply the required trust policy.
+   Compare a positive result with the trust level your application requires
+   before you accept the peer.
 
    \param s the SharkSslCon object.
    \param sock the SOCKET object.
    \param timeout in milliseconds. The timeout can be set to #INFINITE_TMO.
-   \param commonName is optional and is used for certificate domain
-   name verification. NULL omits the expected-name check.
+   \param commonName Expected server name. A NULL value skips the name
+   check.
 
    \return
 
-   - A negative value on error. The negative value is an inverted
-     #SharkSslCon_RetVal value.
+   - A negative value on error (the negated #SharkSslCon_RetVal).
    - Zero on timeout.
-   - The return value is #SharkSslConTrust for any return value
-     greater than zero.
+   - A positive #SharkSslConTrust value after the handshake.
      */
    int seSec_handshake(
       SharkSslCon *s, SOCKET* sock, U32 timeout, const char* commonName);
@@ -181,29 +177,42 @@ int seSec_keyUpdate(SharkSslCon *s, SOCKET *sock, U8 requestUpdate);
 #endif
 
 /**
- * Sends the complete close_notify alert. On success the socket remains open;
- * close it with se_close and release the TLS connection separately.
- * An incomplete transport write closes the socket.
+ * Send the complete close_notify alert. If the transport writes only part
+ * of the alert, the socket closes. On success, the socket stays open. Close
+ * it with se_close and release the TLS connection separately.
  * \return Zero on success or a negative value on TLS or socket error.
  */
 int seSec_close(SharkSslCon *s, SOCKET *sock);
 
-/** Read data from socket stream and decode the encrypted data. The
-    buffer is managed by SharkSSL and the data returned is valid until
-    the next SharkSSL call. This function blocks until data is
-    available or until 'timeout' milliseconds.
+/** Read and decrypt data from the socket. The call blocks until data
+    arrives or the timeout expires. SharkSSL owns the returned buffer.
+    Consume the data before the next SharkSSL call.
 
     \param s the SharkSslCon object.
     \param sock the SOCKET object.
-    \param buf is a pointer set to the SharkSSL receive buffer offset to
-    the decrypted TLS application data. It does not parse WebSocket framing.
-    \param timeout in milliseconds. The timeout can be set to #INFINITE_TMO.
-    \return The function returns the number of bytes available in
-    'buf' on success. The function returns 0 on timeout and a negative
+    \param buf Receives a pointer to the decrypted application data. The
+    caller handles any WebSocket framing.
+    \param timeout Timeout in milliseconds, or #INFINITE_TMO.
+    \return Number of bytes available in buf, zero on timeout or a negative
     value on error.
  */
 
 int seSec_read(SharkSslCon *s,SOCKET* sock,U8 **buf,U32 timeout);
+
+/** This selib provides seSec_readDeadline. */
+#define SE_HAS_READ_DEADLINE 1
+
+/** Read as in seSec_read, consulting a deadline before each socket receive.
+    \param s Required live TLS connection.
+    \param sock Required connected socket.
+    \param buf Required output for borrowed plaintext, as in seSec_read.
+    \param remaining U32 (*)(void *); required callback returning the next
+    receive timeout in milliseconds, or zero to stop without another receive.
+    \param ctx Optional caller context borrowed during this call.
+    \return Plaintext length, zero on timeout, or a negative error.
+ */
+int seSec_readDeadline(SharkSslCon *s, SOCKET* sock, U8 **buf,
+                       U32 (*remaining)(void*), void* ctx);
 
 /** Encrypts and sends plaintext to the connected peer.
     Returns maxLen only after sending all encoded records. Zero length is a
@@ -270,10 +279,10 @@ int se_sockValid(SOCKET* sock);
 S32 se_send(SOCKET* sock, const void* buf, U32 len);
 
 /** Sends all bytes on a blocking transport, continuing partial sends.
-    \param sock SOCKET *; required connected, caller-owned socket object.
-    \param buf const void *; borrowed input, required when len is nonzero.
-    \param len int; nonnegative byte count. Zero is a no-op.
-    \return int; len after complete sending, or -1 on invalid arguments or
+    \param sock Required connected, caller-owned socket object.
+    \param buf Borrowed input, required when len is nonzero.
+    \param len Nonnegative byte count. Zero is a no-op.
+    \return len after complete sending, or -1 on invalid arguments or
     transport failure. Zero progress, a negative socket result, or an invalid
     send count closes the socket. Invalid arguments perform no I/O.
     This helper does not wait/retry a would-block error. Use it only with the
@@ -295,27 +304,34 @@ S32 se_recv(SOCKET* sock, void* buf, U32 len, U32 timeout);
 
 /* Macro function designed for IPv4
    sock: a pointer to SOCKET
-   buf: a buf large enough to hold 4 bytes
+   buf: storage for 4 bytes, unchanged on error
    status: int pointer: out value is negative on error and 4 (len) on success
 */
 #ifndef se_getSockName
-#define se_getSockName(sock, buf, status) do {                  \
-   struct sockaddr_in in; int size=sizeof(struct sockaddr_in);      \
+#ifdef SharkSSLPosix
+typedef socklen_t SeSockLen;
+#else
+typedef int SeSockLen;
+#endif
+#define se_getSockName(sock, buf, status) do {                      \
+   struct sockaddr_in in;                                          \
+   SeSockLen size = sizeof(in);                                    \
    *(status) = getsockname(*(sock), (struct sockaddr *)&in, &size); \
-   memcpy((buf), &in.sin_addr.s_addr, 4);                           \
-   if(*(status) == 0) *(status) = 4;                                \
+   if(*(status) == 0)                                               \
+   {                                                                \
+      memcpy((buf), &in.sin_addr.s_addr, 4);                        \
+      *(status) = 4;                                                \
+   }                                                                \
 } while(0)
 #endif
 
 #if XPRINTF == 1
-/** The macro xprintf expands to function _xprintf if the code is
-    compiled with XPRINTF set to 1.
-    \param data is standard printf arguments enclosed in parenthesis;
-    thus you must use double parenthesis when using macro xprintf.
+/** With XPRINTF set to 1, xprintf expands to _xprintf.
+    \param data Standard printf arguments in parentheses. Use two pairs of
+    parentheses around the arguments to xprintf.
 */
 #define xprintf(data) _xprintf data
-/** The example code and macro xprintf requires this function when the
-    code is compiled with macro XPRINTF set to 1.
+/** The examples and xprintf require this function when XPRINTF is 1.
     \param fmt the format string.
     \param ... variable arguments.
 */

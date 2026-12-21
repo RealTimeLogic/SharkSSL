@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslPSAInternal.h 7110 2026-12-06 16:45:08Z gianluca $
+ *   $Id: SharkSslPSAInternal.h 7251 2026-12-21 22:27:54Z gianluca $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
@@ -77,14 +77,40 @@
 #define SHARKSSL_PSA_SPAKE2P_SCALAR_INPUT_BYTES  (SHARKSSL_PSA_P256_SCALAR_LENGTH + 8)
 #define SHARKSSL_PSA_SPAKE2P_KDF_BYTES           (2 * SHARKSSL_PSA_SPAKE2P_SCALAR_INPUT_BYTES)
 
+#if (SHARKSSL_PSA_NXP_ELS && SHARKSSL_PSA_HAS_AES_GCM)
+psa_status_t sharkssl_psa_nxp_gcm(const U8 *key, U32 size, const U8 *nonce, U8 *tag,
+                                  const U8 *aad, U16 alen, const U8 *input,
+                                  U8 *output, U32 len, int encrypt);
+#endif
+#if (SHARKSSL_PSA_NXP_PKC && SHARKSSL_ENABLE_RSA)
+psa_status_t sharkssl_psa_nxp_rsa(const U8 *modulus, U16 width, const U8 *exponent, U16 expLen, U8 *crt, U8 *value);
+#endif
+#if (SHARKSSL_PSA_NXP_PKC && SHARKSSL_PSA_HAS_SECP_R1_KEYS)
+typedef enum
+{
+   SHARKSSL_NXP_POINT_MULT,
+   SHARKSSL_NXP_SIGN,
+   SHARKSSL_NXP_VERIFY
+} SharkSslNxpEcOperation;
+
+psa_status_t sharkssl_psa_nxp_ec(SharkSslNxpEcOperation operation, U16 length,
+                                 const U8 *key, const U8 *input, U16 inputLen,
+                                 const U8 *signature, U8 *output);
+#endif
+#if (SHARKSSL_PSA_NXP_PKC && SHARKSSL_PSA_HAS_X25519)
+psa_status_t sharkssl_psa_nxp_x25519(const U8 *scalar, const U8 *peer, U8 *output);
+#endif
+
 #if SHARKSSL_PSA_HAS_ECDH_P256
 void sharkssl_psa_spake2p_reduce_scalar(uint8_t *scalar, const uint8_t *input);
 #endif
 
 #define SHARKSSL_PSA_KEY_MAX_BYTES                   SHARKSSL_PSA_P384_PUBLIC_KEY_LENGTH
 
-/* FIPS 204 section 5.4 requires twice the set's security strength in digest bits
- * to preserve collision resistance. The ML-DSA key size encodes that strength. */
+/**
+ * FIPS 204 section 5.4 requires twice the set's security strength in digest bits
+ * to preserve collision resistance. The ML-DSA key size encodes that strength.
+ */
 #define SHARKSSL_PSA_MLDSA_PREHASH_LENGTH_VALID(hash_alg, bits) \
    (PSA_HASH_LENGTH(hash_alg) >= PSA_BITS_TO_BYTES(2 * (bits)))
 
@@ -180,10 +206,12 @@ psa_status_t sharkssl_psa_secp_r1_random_scalar(uint8_t *scalar, U16 bits);
 psa_status_t sharkssl_psa_secp_r1_public_from_private(uint8_t *output, const uint8_t *input, U16 bits);
 #endif
 
+#if SHARKSSL_ENABLE_AES_GCM
 void SharkSslAesGcmCtx_encryptBlock(SharkSslAesGcmCtx *o, U8 input[SHARKSSL_PSA_AES_BLOCK_LENGTH],
                                     U8 output[SHARKSSL_PSA_AES_BLOCK_LENGTH]);
 void SharkSslAesGcmCtx_authBlocks(SharkSslAesGcmCtx *o, U8 hash[SHARKSSL_PSA_AES_BLOCK_LENGTH], const U8 *input, U32 length);
 void SharkSslAesGcmCtx_cryptBlocks(SharkSslAesGcmCtx *o, U8 counter[SHARKSSL_PSA_AES_BLOCK_LENGTH],
-                                  U8 hash[SHARKSSL_PSA_AES_BLOCK_LENGTH], const U8 *input, U8 *output,
-                                  U32 length, SharkSslAesCtx_Type type);
+                                   U8 hash[SHARKSSL_PSA_AES_BLOCK_LENGTH], const U8 *input, U8 *output,
+                                   U32 length, SharkSslAesCtx_Type type);
+#endif
 #endif

@@ -1,6 +1,12 @@
 # Third-party integrations
 
-Choose the application you want to build. The example commands use the [versions we tested](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslTestedApplications.html). Replace the source paths with your own. If you use another release, check its OpenSSL calls against the [supported APIs](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslScope.html).
+Which parts of the adapter you need depends on the application. An HTTPS
+client uses TLS. A firmware verifier checks signatures. SSH and IPsec
+clients use individual cryptographic operations within their own protocols.
+See \ref shark_basics_crypto for the operations and \ref shark_basics_trust
+for certificate authentication.
+
+Choose the application you want to build. Check the [application versions used in the examples](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslTestedApplications.html). Replace the source paths with your own. If you use another release, check its OpenSSL calls against the [supported APIs](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslScope.html).
 
 Run Linux commands in Bash from the root of the [standalone SharkSSL checkout](https://github.com/RealTimeLogic/SharkSSL) unless the guide specifies the full SDK. For your own C or C++ application, [choose the source files and compiler settings](https://realtimelogic.com/ba/doc/en/C/shark/SharkSslOpenSslBuild.html#SharkSslOpenSslBuild_choose_components).
 

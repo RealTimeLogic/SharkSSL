@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: MSLib.c 7039 2026-11-30 20:47:43Z wini $
+ *   $Id: MSLib.c 7186 2026-12-14 19:18:18Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2013 - 2026
  *
@@ -179,22 +179,20 @@ msToken(const U8* value, const char* token)
 static int
 wssCheckCredentials(WssProtocolHandshake* wph, U8* auth)
 {
-   if(wph->b64Credent)
-   {
-      if(auth)
-      {
-         while(*auth && *auth != ' ') auth++;
-         while(*auth && *auth == ' ') auth++;
-         if(*auth)
-         {
-            const U8* ptr=wph->b64Credent;
-            for(ptr=wph->b64Credent; *ptr && *ptr == *auth; ptr++,auth++);
-            return *ptr || (*auth && *auth!=10) ? -1 : 0;
-         }
-      }
+   const U8* expected = wph->b64Credent;
+   size_t i, len;
+   volatile unsigned diff = 0;
+   if(!expected) return 0;
+   if(!auth || !*expected || strlen((const char*)auth) < 6 ||
+      msstrstrn(auth, 6, (const U8*)"Basic ") != auth)
       return -1;
-   }
-   return 0;
+   auth += 6;
+   while(*auth == ' ') ++auth;
+   len = strlen((const char*)expected);
+   if(strlen((const char*)auth) != len) return -1;
+   for(i = 0; i < len; ++i)
+      diff |= expected[i] ^ auth[i];
+   return diff ? -1 : 0;
 }
 
 /************************ End helper functions ****************************/
@@ -276,11 +274,84 @@ MS_respCT(MS* o, int* dlen, int contentLen, const U8* extHeader)
 }
 
 
+/* Check the overall deadline in seconds and cap each socket wait at 100 ms. */
+static U32
+msHeaderWait(void* ctx)
+{
+   U32 elapsed = baGetUnixTime() - *(const U32*)ctx;
+   return elapsed >= (MS_HTTP_TIMEOUT_MS + 999UL) / 1000UL ? 0 : 100;
+}
+
+/* Keep the one-read path zero copy. For split headers save only incomplete
+   chunks in the send buffer. The final read may include WebSocket data. */
+static int
+msReadHeader(MS* o, U8** header, U8** end)
+{
+   static const U8 marker[] = "\r\n\r\n";
+   MST* mst = &o->mst;
+   int used = 0, matched = 0;
+   int limit = MST_getSendBufSize(mst);
+   U32 start = baGetUnixTime();
+   for(;;)
+   {
+      U8* chunk;
+      int i, rc;
+      U32 wait = msHeaderWait(&start);
+      if(!wait) return MS_ERR_READ_TMO;
+#if defined(MS_SEC) && defined(SE_HAS_READ_DEADLINE)
+      if(mst->isSecure)
+         rc = seSec_readDeadline(mst->u.sc, mst->sock, &chunk, msHeaderWait, &start);
+      else
+#endif
+         rc = MST_read(mst, &chunk, wait);
+      if(rc < 0) return MS_ERR_READ;
+      if(!rc || !msHeaderWait(&start)) return MS_ERR_READ_TMO;
+      for(i = 0; i < rc; ++i)
+      {
+         if(i >= limit - used) return MS_ERR_HTTP_HEADER_OVERFLOW;
+         if(!chunk[i]) return MS_ERR_INVALID_HTTP;
+         if(chunk[i] == marker[matched]) ++matched;
+         else matched = chunk[i] == '\r' ? 1 : 0;
+         if(matched == 4)
+         {
+            U8* base = chunk;
+            if(used)
+            {
+               int capacity;
+#ifdef MS_SEC
+               if(mst->isSecure)
+               {
+                  base = SharkSslCon_getBuf(mst->u.sc);
+                  capacity = SharkSslCon_getBufLen(mst->u.sc);
+               }
+               else
+               {
+                  base = mst->u.b.recBuf;
+                  capacity = mst->u.b.recBufSize;
+               }
+#else
+               capacity = mst->b.recBufSize;
+#endif
+               if(rc > capacity - used) return MS_ERR_HTTP_HEADER_OVERFLOW;
+               memmove(base + used, chunk, rc);
+               memcpy(base, MST_getSendBufPtr(mst), used);
+            }
+            *header = base;
+            *end = base + used + i + 1;
+            o->rs.overflowLen = rc - i - 1;
+            o->rs.overflowPtr = o->rs.overflowLen ? *end : 0;
+            return 0;
+         }
+      }
+      if(rc >= limit - used) return MS_ERR_HTTP_HEADER_OVERFLOW;
+      memcpy(MST_getSendBufPtr(mst) + used, chunk, rc);
+      used += rc;
+   }
+}
+
 int
 MS_webServer(MS* o, WssProtocolHandshake* wph)
 {
-   static const U8 httpEndMarker[]={"\r\n\r\n"};
-
    int i,rc;
    int sblen=0;
    U8* end;
@@ -310,60 +381,8 @@ MS_webServer(MS* o, WssProtocolHandshake* wph)
    }
 #endif
 
-   for(;;)
-   {
-      if( (rc = MST_read(&o->mst,&rbuf,100)) <= 0 )
-      {
-         xprintf(("HTTP request header error: %s.\n",
-                  rc == 0 ? "timeout" : "connection closed"));
-         return rc == 0 ? MS_ERR_READ_TMO :  MS_ERR_READ;
-      }
-      end=msstrstrn(rbuf, rc, httpEndMarker);
-      if(end && !ptr) /*Most browsers send the complete header in first frame*/
-         break; 
-      /* We use the SharkSSL send buffer for temp storage */
-      if(!ptr)
-      {
-         sbuf=ptr=MST_getSendBufPtr(&o->mst);
-         sblen=MST_getSendBufSize(&o->mst);
-      }
-      if(sblen < rc)
-      {
-         xprintf(("HTTP request header too big\n"));
-         return MS_ERR_HTTP_HEADER_OVERFLOW;
-      }
-      memcpy(ptr,rbuf,rc);
-      ptr+=rc;
-      sblen-=rc;
-      if((end=msstrstrn(sbuf, ptr-sbuf, httpEndMarker)) != 0)
-      {
-         int headerEnd=(int)(end-sbuf);
-         int capacity;
-         rc=(int)(ptr-sbuf);
-#ifdef MS_SEC
-         if(o->mst.isSecure)
-         {
-            rbuf=SharkSslCon_getBuf(o->mst.u.sc);
-            capacity=SharkSslCon_getBufLen(o->mst.u.sc);
-         }
-         else
-         {
-            rbuf=o->mst.u.b.recBuf;
-            capacity=o->mst.u.b.recBufSize;
-         }
-#else
-         rbuf=o->mst.b.recBuf;
-         capacity=o->mst.b.recBufSize;
-#endif
-         if(rc>capacity) return MS_ERR_HTTP_HEADER_OVERFLOW;
-         memcpy(rbuf,sbuf,rc);
-         end=rbuf+headerEnd;
-         break;
-      }
-   }
-   end+=(sizeof(httpEndMarker)-1);
-   o->rs.overflowLen=rc-(int)(end-rbuf);
-   o->rs.overflowPtr=o->rs.overflowLen ? end : 0;
+   rc = msReadHeader(o, &rbuf, &end);
+   if(rc) return rc;
    for(ptr = rbuf ; ptr < end;)
    {
       U8* next;
@@ -415,8 +434,16 @@ MS_webServer(MS* o, WssProtocolHandshake* wph)
          upgrade|=msToken(wph->hVals[i],"websocket");
       else if(msEqual(ptr,"Connection"))
          connection|=msToken(wph->hVals[i],"Upgrade");
-      else if(!auth && msEqual(ptr,"Authorization")) auth=wph->hVals[i];
-      else if(msEqual(ptr,"Origin")) wph->origin=wph->hVals[i];
+      else if(msEqual(ptr,"Authorization"))
+      {
+         if(auth) invalid=TRUE;
+         auth=wph->hVals[i];
+      }
+      else if(msEqual(ptr,"Origin"))
+      {
+         if(wph->origin) invalid=TRUE;
+         wph->origin=wph->hVals[i];
+      }
       else if(msEqual(ptr,"User-Agent") &&
               msstrstrn(wph->hVals[i],200,(U8*)"Safari"))
          delayOnSend=TRUE;
@@ -434,11 +461,19 @@ MS_webServer(MS* o, WssProtocolHandshake* wph)
    }
    sblen=MST_getSendBufSize(&o->mst);
    sbuf=MST_getSendBufPtr(&o->mst); /* Using zero copy SharkSSL API */
-   if(wssCheckCredentials(wph, auth))
+   if(key && wph->allowedOrigin &&
+      (!*wph->allowedOrigin || !wph->origin ||
+       strcmp(wph->allowedOrigin, (const char*)wph->origin)))
+   {
+      static const U8 rsp[]={"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"};
+      ptr=msCpAndInc(sbuf,&sblen,rsp,sizeof(rsp)-1);
+      rc=ptr ? MS_ERR_ORIGIN : MS_ERR_ALLOC;
+   }
+   else if(wssCheckCredentials(wph, auth))
    {
       static const U8 ecode[]={"<h1>Unauthorized</h1>"};
       static const U8 rsp[] = {
-         "HTTP/1.0 401 Unauthorized\r\n"
+         "HTTP/1.1 401 Unauthorized\r\n"
          "Content-Length: 21\r\n"
          "WWW-Authenticate: Basic realm=\""};
       const U8* realm = wph->realm ? wph->realm : (const U8*)"SharkSSL";

@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslOsslDispatcher.h 7120 2026-12-07 22:26:12Z wini $
+ *   $Id: SharkSslOsslDispatcher.h 7195 2026-12-15 01:44:42Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2026
  *
@@ -69,9 +69,10 @@ typedef enum
 } SharkSslOsslDispatchResult;
 
 /** Perform one step of the TLS/application exchange under the shared mutex.
- * @param[in,out] ssl Borrowed SSL pointer owned by the helper. Perform TLS calls
- * here; do not free it, replace its BIOs, or retain extra SSL/BIO references.
- * @param[in,out] userData Borrowed application state supplied to new; may be NULL.
+ * @param[in,out] ssl The helper owns this SSL object. Use it for TLS calls
+ * here. Do not free it, replace its BIOs or keep extra references to the
+ * SSL or BIO objects.
+ * @param[in,out] userData Borrowed application state from new, or NULL.
  * @return PENDING to continue without waiting for socket readiness, WANT_READ
  * or WANT_WRITE after SSL_get_error requests that direction, DONE on completion,
  * or FAILED on error. Other values are treated as FAILED.
@@ -79,20 +80,22 @@ typedef enum
  * Call SSL_get_error immediately after a failed TLS call. Keep write buffers
  * and lengths unchanged across retries. Do not block, release the mutex,
  * reenter the helper or free it here. Return DONE or FAILED to end the
- * exchange; completed can then free it. Long work delays every connection
- * sharing these services.
+ * exchange. The completed callback can then free the helper. A long
+ * callback delays every connection that shares these services.
  */
 typedef SharkSslOsslDispatchResult (*SharkSslOsslDispatchCallback)(SSL* ssl, void* userData);
 
-/** Receive the terminal result once when an exchange finishes.
- * @param[in,out] connection Helper that finished. Its events and timer
- * registration are already disabled. You may free it here; it is not freed
- * automatically. Its SSL/BIO/socket resources remain owned until free.
- * @param[in] result DONE, FAILED or TIMEOUT; never a pending/read/write action.
- * @param[in,out] userData Borrowed application state supplied to new; may be NULL.
+/** Receive the final result once, when the exchange ends.
+    @param[in,out] connection The helper has already disabled its events and
+    timer. It retains the SSL, BIO and socket resources until you free it.
+    You can do that here.
+    @param[in] result DONE, FAILED or TIMEOUT. The helper never passes a
+    pending, read or write action here.
+    @param[in,out] userData Borrowed application state from new, or NULL.
  * @details Runs under the common mutex on the dispatcher or timer task.
- * Clear any shared application pointer before freeing the helper, while this
- * mutex is still held. If retained, free it later; no further work is scheduled.
+ * While you hold the mutex, clear any shared application pointer before you
+ * free the helper. If you keep the helper, free it later. The helper
+ * schedules no more work.
  * Keep this callback short and keep the mutex held. Do not destroy the shared
  * services or perform blocking setup here. Not called when connect returns 0
  * or when free cancels active work.
