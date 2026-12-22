@@ -170,6 +170,7 @@ typedef enum
 
 /** @} */ /* end group SharkSslInfoAndCodes */ 
 
+#if (SHARKSSL_SSL_SERVER_CODE || SHARKSSL_SSL_CLIENT_CODE)
 /**
  * @addtogroup SharkSslApi
  * @{
@@ -199,6 +200,7 @@ SHARKSSL_API SharkSslConTrust SharkSslCon_trusted(
    SharkSslCon *o, const char *name, SharkSslCertInfo **cPtr);
 
 /** @} */ /* end group SharkSslApi */ 
+#endif
 
 #ifdef __cplusplus
 }

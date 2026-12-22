@@ -474,6 +474,11 @@ U16 SharkSslCertKey_ECDSA_siglen(SharkSslCertKey *certKey);
 #define SHARKSSL_HAS_CERT_PARSER ((SHARKSSL_SSL_CLIENT_CODE && SHARKSSL_HAS_X509) || SHARKSSL_SSL_SERVER_CODE || \
                                   SHARKSSL_ENABLE_CSR_SIGNING || SHARKSSL_SSL_TOOLS_CODE || SHARKSSL_ENABLE_SIGNER_CHAIN)
 
+/* TLS uses the signing dispatcher. Standalone ECDSA verification does not
+ * need it unless another signing algorithm is enabled. */
+#define SHARKSSL_HAS_CERT_SIGNER (SHARKSSL_SSL_CLIENT_CODE || SHARKSSL_SSL_SERVER_CODE || SHARKSSL_ENABLE_RSA || \
+                                  (SHARKSSL_ENABLE_ECDSA && (!SHARKSSL_ECDSA_ONLY_VERIFY)) || SHARKSSL_ENABLE_MLDSA_SIGN)
+
 #if (SHARKSSL_ENABLE_CA_LIST && SHARKSSL_HAS_CERT_PARSER)
 U8   SharkSslCAList_validate(SharkSslCAList, U32);
 #endif
@@ -488,7 +493,9 @@ SHARKSSL_API sharkssl_PEM_RetVal sharkssl_PEM_attachCerts(const char *certPEM, S
 
 #if SHARKSSL_HAS_X509
 /* sign/verify operation */
+#if SHARKSSL_HAS_CERT_SIGNER
 int  SharkSslSignParam_sign(SharkSslSignParam*);
+#endif
 #if SHARKSSL_RX_TSIP_ECDSA
 int  SharkSslSignParam_signTSIP(SharkSslSignParam*, const void*);
 int  sharkssl_tsipSignP256(const void*, const U8*, U8*);

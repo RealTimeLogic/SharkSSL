@@ -609,6 +609,10 @@ U16 relocationchain(SharkSslCertKey *disableclock);
 #define SHARKSSL_HAS_CERT_PARSER ((SHARKSSL_SSL_CLIENT_CODE && SHARKSSL_HAS_X509) || SHARKSSL_SSL_SERVER_CODE || \
                                   SHARKSSL_ENABLE_CSR_SIGNING || SHARKSSL_SSL_TOOLS_CODE || SHARKSSL_ENABLE_SIGNER_CHAIN)
 
+
+#define SHARKSSL_HAS_CERT_SIGNER (SHARKSSL_SSL_CLIENT_CODE || SHARKSSL_SSL_SERVER_CODE || SHARKSSL_ENABLE_RSA || \
+                                  (SHARKSSL_ENABLE_ECDSA && (!SHARKSSL_ECDSA_ONLY_VERIFY)) || SHARKSSL_ENABLE_MLDSA_SIGN)
+
 #if (SHARKSSL_ENABLE_CA_LIST && SHARKSSL_HAS_CERT_PARSER)
 U8   SharkSslCAList_validate(SharkSslCAList, U32);
 #endif
@@ -620,7 +624,9 @@ SHARKSSL_API sharkssl_PEM_RetVal sharkssl_PEM_attachCerts(const char *allowresiz
 
 #if SHARKSSL_HAS_X509
 
+#if SHARKSSL_HAS_CERT_SIGNER
 int  checkactions(SharkSslSignParam*);
+#endif
 #if SHARKSSL_RX_TSIP_ECDSA
 int  SharkSslSignParam_signTSIP(SharkSslSignParam*, const void*);
 int  sharkssl_tsipSignP256(const void*, const U8*, U8*);
@@ -1473,6 +1479,10 @@ U16 relocationchain(SharkSslCertKey *disableclock);
 #define SHARKSSL_HAS_CERT_PARSER ((SHARKSSL_SSL_CLIENT_CODE && SHARKSSL_HAS_X509) || SHARKSSL_SSL_SERVER_CODE || \
                                   SHARKSSL_ENABLE_CSR_SIGNING || SHARKSSL_SSL_TOOLS_CODE || SHARKSSL_ENABLE_SIGNER_CHAIN)
 
+
+#define SHARKSSL_HAS_CERT_SIGNER (SHARKSSL_SSL_CLIENT_CODE || SHARKSSL_SSL_SERVER_CODE || SHARKSSL_ENABLE_RSA || \
+                                  (SHARKSSL_ENABLE_ECDSA && (!SHARKSSL_ECDSA_ONLY_VERIFY)) || SHARKSSL_ENABLE_MLDSA_SIGN)
+
 #if (SHARKSSL_ENABLE_CA_LIST && SHARKSSL_HAS_CERT_PARSER)
 U8   SharkSslCAList_validate(SharkSslCAList, U32);
 #endif
@@ -1484,7 +1494,9 @@ SHARKSSL_API sharkssl_PEM_RetVal sharkssl_PEM_attachCerts(const char *allowresiz
 
 #if SHARKSSL_HAS_X509
 
+#if SHARKSSL_HAS_CERT_SIGNER
 int  checkactions(SharkSslSignParam*);
+#endif
 #if SHARKSSL_RX_TSIP_ECDSA
 int  SharkSslSignParam_signTSIP(SharkSslSignParam*, const void*);
 int  sharkssl_tsipSignP256(const void*, const U8*, U8*);
@@ -1783,6 +1795,7 @@ int sharkssl_mldsa_seed_sign(U8 *probeguestctl0, size_t signatureCapacity, const
 #endif
 
 #endif
+#if (SHARKSSL_SSL_SERVER_CODE || SHARKSSL_SSL_CLIENT_CODE)
 
 #ifndef _SharkSslCon_h
 #define _SharkSslCon_h
@@ -15916,6 +15929,9 @@ SharkSslCon_RetVal configdword(SharkSslCon *o, U8 *registeredevent, SharkSslBufL
    }
    return ret;
 }
+#elif ((!SHARKSSL_ENABLE_RSA_API) && (!SHARKSSL_ENABLE_ECDSA_API) && (!SHARKSSL_ENABLE_PEM_API))
+#error NEITHER SERVER NOR CLIENT CODE SELECTED
+#endif
 
 
 #ifndef BA_LIB
@@ -38752,6 +38768,7 @@ static int _XzY0x1FC(const SharkSslSignParam *o, U16 *cachemumbojumbo)
 #endif
 
 
+#if SHARKSSL_HAS_CERT_SIGNER
 static int _XzY0xBF(SharkSslSignParam *o, const void *_XzY0xC5)
 {
    #if (SHARKSSL_ENABLE_RSA && (!SHARKSSL_PSA_CONSUMER))
@@ -39022,6 +39039,7 @@ int SharkSslSignParam_signTSIP(SharkSslSignParam *o, const void *_XzY0xC5)
 {
    return _XzY0xBF(o, _XzY0xC5);
 }
+#endif
 #endif
 
 
@@ -47979,7 +47997,10 @@ BaTime sharkParseCertTime(const U8 *utc, U8 len)
    }
    return 0; 
 }
+#endif
 
+#if (SHARKSSL_SSL_SERVER_CODE || SHARKSSL_SSL_CLIENT_CODE)
+#if SHARKSSL_CHECK_DATE
 static SharkSslConTrust
 dbdmastart(SharkSslCertInfo* ci)
 {
@@ -48052,6 +48073,8 @@ SharkSslCon_trusted(SharkSslCon *o, const char *name, SharkSslCertInfo **cPtr)
    }
    return SharkSslConTrust_NotSSL;
 }
+#endif
+#if (SHARKSSL_SSL_SERVER_CODE || SHARKSSL_SSL_CLIENT_CODE)
 
 
 #ifndef BA_LIB
@@ -57785,6 +57808,7 @@ U32 SharkSslSession_getLatestAccessTime(SharkSslSession *o)
 
    return 0;
 }
+#endif
 #endif
 #endif
 #if SHARKSSL_PSA_CONSUMER == 1
