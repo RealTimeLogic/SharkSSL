@@ -1,4 +1,4 @@
-/*
+/**
  *     ____             _________                __                _
  *    / __ \___  ____ _/ /_  __(_)___ ___  ___  / /   ____  ____ _(_)____
  *   / /_/ / _ \/ __ `/ / / / / / __ `__ \/ _ \/ /   / __ \/ __ `/ / ___/
@@ -10,24 +10,13 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslCert.h 7206 2026-12-16 21:54:06Z gianluca $
+ *   $Id: SharkSslCert.h 7280 2026-12-30 21:45:56Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
- *   This software is copyrighted by and is the sole property of Real
- *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC. This
- *   software may only be used in accordance with the terms and
- *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied. Any unauthorized use,
- *   duplication, transmission, distribution, or disclosure of this
- *   software is expressly forbidden.
- *
- *   This Copyright notice may not be removed or modified without prior
- *   written consent of Real Time Logic LLC.
- *
- *   Real Time Logic LLC. reserves the right to modify this software
- *   without notice.
+ *   For the license terms applicable to this software, see the
+ *   accompanying licensing information or your license agreement
+ *   with Real Time Logic LLC.
  *
  *               https://realtimelogic.com
  ****************************************************************************
@@ -161,7 +150,7 @@ typedef struct SharkSslCertEnum
 
 SharkSslCert SharkSslCertEnum_nextCert(SharkSslCertEnum *o);
 
-#if (SHARKSSL_HAS_X509 || (SHARKSSL_ENABLE_EDDSA && SHARKSSL_PSA_CONSUMER))
+#if SHARKSSL_HAS_X509
 U8 SharkSslCert_validateBlob(SharkSslCert cert, U32 len);
 #endif
 
@@ -188,6 +177,9 @@ U8 SharkSslCert_validateBlob(SharkSslCert cert, U32 len);
    SHARKSSL_EXPLEN_LENGTH_BYTE(e) > 32) ? SHARKSSL_EXPLEN_LENGTH_BYTE(e) * 32 : SHARKSSL_EXPLEN_LENGTH_BYTE(e)))
 #else
 #define SHARKSSL_EXPLEN_GET_EXPLEN(e)              ((U16)SHARKSSL_EXPLEN_LENGTH_BYTE(e))
+#endif
+#if SHARKSSL_HAS_EDDSA
+U8 SharkSslCertKey_validEdDSALengths(U16 expLen, U16 publicLen);
 #endif
 #if SHARKSSL_ENABLE_MLDSA_CERT
 U8 SharkSslCertKey_validMldsaLengths(U16 expLen, U16 publicLen);
@@ -243,6 +235,7 @@ U8 SharkSslCertKey_validMldsaLengths(U16 expLen, U16 publicLen);
 #define SHARKSSL_EXPLEN_SET_KEYTYPE_EC_PUBLIC(e)     (e |= (U16)(SHARKSSL_EXPLEN_KEYTYPE_EC + SHARKSSL_EXPLEN_PUBLIC_KEY) << 8)
 #define SHARKSSL_EXPLEN_SET_KEYTYPE_EC_PRIVATE(e)    (e |= (U16)(SHARKSSL_EXPLEN_KEYTYPE_EC) << 8)
 #define SHARKSSL_EXPLEN_SET_KEYTYPE_EDDSA_PUB(e)     (e |= (U16)(SHARKSSL_EXPLEN_KEYTYPE_EDDSA + SHARKSSL_EXPLEN_PUBLIC_KEY) << 8)
+#define SHARKSSL_EXPLEN_SET_KEYTYPE_EDDSA_PRIVATE(e) (e |= (U16)SHARKSSL_EXPLEN_KEYTYPE_EDDSA << 8)
 #define SHARKSSL_EXPLEN_SET_KEYTYPE_MLDSA_PUB(e)     (e |= (U16)(SHARKSSL_EXPLEN_KEYTYPE_MLDSA + SHARKSSL_EXPLEN_PUBLIC_KEY) << 8)
 #define SHARKSSL_EXPLEN_SET_KEYTYPE_MLDSA_PRIVATE(e) (e |= (U16)SHARKSSL_EXPLEN_KEYTYPE_MLDSA << 8)
 #define SHARKSSL_EXPLEN_SET_EXPLEN(e, l)             (e = (e & 0xFF00) | (l & 0xFF))
@@ -316,7 +309,7 @@ typedef struct SharkSslCSCert
 #define SHARKSSL_OID_EC_PUBLIC_KEY                 0x0C  /* _getAlgoID in SharkSslCert.c */
 
 
-#define SHARKSSL_HASHALGORITHM_NONE                0x00
+#define SHARKSSL_HASHALGORITHM_NONE                SHARKSSL_HASHID_NONE
 #define SHARKSSL_HASHALGORITHM_MD5                 SHARKSSL_HASHID_MD5
 #define SHARKSSL_HASHALGORITHM_SHA1                SHARKSSL_HASHID_SHA1
 #define SHARKSSL_HASHALGORITHM_SHA224              0x03
@@ -412,8 +405,7 @@ typedef struct SharkSslDHParam
 #endif
 
 
-#if (SHARKSSL_ENABLE_ECDHE_RSA || SHARKSSL_ENABLE_ECDHE_ECDSA || \
-     (SHARKSSL_USE_ECC && SHARKSSL_ECC_USE_CURVE25519 && SHARKSSL_ENABLE_X25519_API))
+#if (SHARKSSL_TLS_ECDH || (SHARKSSL_USE_ECC && SHARKSSL_ECC_USE_CURVE25519 && SHARKSSL_ENABLE_X25519_API))
 typedef struct SharkSslECDHParam
 {
    U8 *XY;         /* X[,Y] coordinate[s] */
@@ -455,8 +447,7 @@ int  SharkSslDHParam_DH(const SharkSslDHParam*, U8 op, U8*);
 void SharkSslDHParam_setParam(SharkSslDHParam *dh);
 #endif
 #endif  /* SHARKSSL_ENABLE_DHE_RSA */
-#if (SHARKSSL_ENABLE_ECDHE_RSA || SHARKSSL_ENABLE_ECDHE_ECDSA || \
-     (SHARKSSL_USE_ECC && SHARKSSL_ECC_USE_CURVE25519 && SHARKSSL_ENABLE_X25519_API))
+#if (SHARKSSL_TLS_ECDH || (SHARKSSL_USE_ECC && SHARKSSL_ECC_USE_CURVE25519 && SHARKSSL_ENABLE_X25519_API))
 #define SHARKSSL_ECDH_INVALID_KEY (-1)
 int  SharkSslECDHParam_ECDH(const SharkSslECDHParam*, U8 op, U8*);
 #endif
@@ -474,8 +465,10 @@ U16 SharkSslCertKey_ECDSA_siglen(SharkSslCertKey *certKey);
 #define SHARKSSL_HAS_CERT_PARSER ((SHARKSSL_SSL_CLIENT_CODE && SHARKSSL_HAS_X509) || SHARKSSL_SSL_SERVER_CODE || \
                                   SHARKSSL_ENABLE_CSR_SIGNING || SHARKSSL_SSL_TOOLS_CODE || SHARKSSL_ENABLE_SIGNER_CHAIN)
 
-/* TLS uses the signing dispatcher. Standalone ECDSA verification does not
- * need it unless another signing algorithm is enabled. */
+/**
+ * TLS uses the signing dispatcher. Standalone ECDSA verification does not
+ * need it unless another signing algorithm is enabled.
+ */
 #define SHARKSSL_HAS_CERT_SIGNER (SHARKSSL_SSL_CLIENT_CODE || SHARKSSL_SSL_SERVER_CODE || SHARKSSL_ENABLE_RSA || \
                                   (SHARKSSL_ENABLE_ECDSA && (!SHARKSSL_ECDSA_ONLY_VERIFY)) || SHARKSSL_ENABLE_MLDSA_SIGN)
 
@@ -491,6 +484,9 @@ U8   SharkSslCAList_validate(SharkSslCAList, U32);
 SHARKSSL_API sharkssl_PEM_RetVal sharkssl_PEM_attachCerts(const char *certPEM, SharkSslCert key, SharkSslCert *out);
 #endif
 
+#if SHARKSSL_EDDSA_DERIVE
+U8 SharkSslCertKey_validEdDSAPair(const SharkSslCertKey *key);
+#endif
 #if SHARKSSL_HAS_X509
 /* sign/verify operation */
 #if SHARKSSL_HAS_CERT_SIGNER
@@ -545,6 +541,8 @@ U8   SharkSslCertKey_validateECDSACertPSA(const SharkSslCertKey*, SharkSslCert, 
 #endif
 #if (SHARKSSL_ENABLE_EDDSA && SHARKSSL_PSA_CONSUMER)
 U8   SharkSslCertKey_validateEdDSACertPSA(const SharkSslCertKey*, SharkSslCert, psa_key_id_t);
+#elif (SHARKSSL_NATIVE_EDDSA && SHARKSSL_TLS_1_3)
+U8   SharkSslCertKey_validateEdDSACert(const SharkSslCertKey*, SharkSslCert);
 #endif
 #if (SHARKSSL_ENABLE_CLIENT_AUTH && SHARKSSL_HAS_CERT_PARSER)
 U8   SharkSslCert_CAfound(SharkSslCert, U8*, U16);

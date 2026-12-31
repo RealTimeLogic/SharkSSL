@@ -10,24 +10,13 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: BaServerLib.c 7198 2026-12-16 14:29:00Z wini $
+ *   $Id: BaServerLib.c 7280 2026-12-30 21:45:56Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2002 - 2026
  *
- *   This software is copyrighted by and is the sole property of Real
- *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC. This
- *   software may only be used in accordance with the terms and
- *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied. Any unauthorized use,
- *   duplication, transmission, distribution, or disclosure of this
- *   software is expressly forbidden.
- *
- *   This Copyright notice may not be removed or modified without prior
- *   written consent of Real Time Logic LLC.
- *
- *   Real Time Logic LLC. reserves the right to modify this software
- *   without notice.
+ *   For the license terms applicable to this software, see the
+ *   accompanying licensing information or your license agreement
+ *   with Real Time Logic LLC.
  *
  *               https://realtimelogic.com
  ****************************************************************************
@@ -41,6 +30,86 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <HttpTrace.h>
+
+#if (BA_ENABLE_SHARKSSL && !SHARKSSL_PSA_CONSUMER) || \
+    (!BA_ENABLE_SHARKSSL && !defined(BA_BWS_GET_ENTROPY))
+#if defined(_WIN32)
+#include <bcrypt.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "bcrypt.lib")
+#endif
+
+BA_API int
+baHostGetEntropy(U8* buf, U16 len)
+{
+   return BCryptGenRandom(NULL, buf, len, BCRYPT_USE_SYSTEM_PREFERRED_RNG)
+      == 0 ? 0 : -1;
+}
+#elif defined(BA_POSIX) || defined(__unix__) || defined(__APPLE__)
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#if defined(__linux__) && defined(__has_include)
+#if __has_include(<sys/random.h>) && (!defined(__ANDROID__) || __ANDROID_API__ >= 28)
+#include <sys/random.h>
+#define BA_HOST_GETRANDOM 1
+#endif
+#endif
+
+BA_API int
+baHostGetEntropy(U8* buf, U16 len)
+{
+   int fd;
+   int flags = O_RDONLY;
+#ifdef BA_HOST_GETRANDOM
+   while(len)
+   {
+      ssize_t n = getrandom(buf, len, 0);
+      if(n < 0 && errno == EINTR)
+         continue;
+      if(n < 0 && errno == ENOSYS)
+         break;
+      if(n <= 0)
+         return -1;
+      buf += n;
+      len -= (U16)n;
+   }
+   if(!len)
+      return 0;
+#endif
+#ifdef O_CLOEXEC
+   flags |= O_CLOEXEC;
+#endif
+   do
+   {
+      fd = open("/dev/urandom", flags);
+   } while(fd < 0 && errno == EINTR);
+   if(fd < 0)
+      return -1;
+   while(len)
+   {
+      ssize_t n = read(fd, buf, len);
+      if(n < 0 && errno == EINTR)
+         continue;
+      if(n <= 0)
+         break;
+      buf += n;
+      len -= (U16)n;
+   }
+   close(fd);
+   return len ? -1 : 0;
+}
+#undef BA_HOST_GETRANDOM
+#else
+BA_API int
+baHostGetEntropy(U8* buf, U16 len)
+{
+   (void)buf;
+   (void)len;
+   return -1;
+}
+#endif
+#endif
 
 BA_API const char baBin2HexTable[] = { 
    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',

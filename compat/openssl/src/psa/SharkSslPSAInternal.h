@@ -10,24 +10,13 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslPSAInternal.h 7251 2026-12-21 22:27:54Z gianluca $
+ *   $Id: SharkSslPSAInternal.h 7280 2026-12-30 21:45:56Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
- *   This software is copyrighted by and is the sole property of Real
- *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC. This
- *   software may only be used in accordance with the terms and
- *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied. Any unauthorized use,
- *   duplication, transmission, distribution, or disclosure of this
- *   software is expressly forbidden.
- *
- *   This Copyright notice may not be removed or modified without prior
- *   written consent of Real Time Logic LLC.
- *
- *   Real Time Logic LLC. reserves the right to modify this software
- *   without notice.
+ *   For the license terms applicable to this software, see the
+ *   accompanying licensing information or your license agreement
+ *   with Real Time Logic LLC.
  *
  *               https://realtimelogic.com
  ****************************************************************************
@@ -38,6 +27,7 @@
 
 #include "psa/crypto.h"
 #include "SharkSslCrypto.h"
+#include "../crypto/SharkSslChaChaPoly.h"
 #include <limits.h>
 
 /** Fixed lengths of the curves and AES modes supported by this provider. */
@@ -105,7 +95,11 @@ psa_status_t sharkssl_psa_nxp_x25519(const U8 *scalar, const U8 *peer, U8 *outpu
 void sharkssl_psa_spake2p_reduce_scalar(uint8_t *scalar, const uint8_t *input);
 #endif
 
+#if SHARKSSL_PSA_AEAD_ONLY
+#define SHARKSSL_PSA_KEY_MAX_BYTES                   SHARKSSL_PSA_AES_256_KEY_LENGTH
+#else
 #define SHARKSSL_PSA_KEY_MAX_BYTES                   SHARKSSL_PSA_P384_PUBLIC_KEY_LENGTH
+#endif
 
 /**
  * FIPS 204 section 5.4 requires twice the set's security strength in digest bits
@@ -152,15 +146,20 @@ psa_status_t sharkssl_psa_key_copy_checked(void **references, uint8_t *material,
 psa_status_t sharkssl_psa_key_references_add(void **references, psa_key_id_t key);
 int sharkssl_psa_key_references_valid(const void *references);
 void sharkssl_psa_key_references_release(void **references);
+#if (SHARKSSL_X64_CHACHA_POLY && SHARKSSL_PSA_HAS_CHACHA20_POLY1305)
+psa_status_t sharkssl_psa_chacha_acquire(SharkSslChaChaCtx *cipher, void **reference,
+                                         psa_key_id_t key, psa_key_usage_t usage);
+int sharkssl_psa_chacha_release(void *reference);
+#endif
 psa_status_t sharkssl_psa_key_opaque_pbkdf2_bind(void **references, psa_key_id_t key,
-                                                  psa_key_type_t type, psa_key_usage_t usage,
-                                                  psa_algorithm_t alg, size_t *key_length);
+                                                 psa_key_type_t type, psa_key_usage_t usage,
+                                                 psa_algorithm_t alg, size_t *key_length);
 psa_status_t sharkssl_psa_key_opaque_pbkdf2_block(psa_key_id_t key, psa_algorithm_t alg,
-                                                   uint32_t cost, const uint8_t *password,
-                                                   size_t password_length, const uint8_t *salt_before,
-                                                   size_t salt_before_length, const uint8_t *salt_after,
-                                                   size_t salt_after_length, uint8_t block_index,
-                                                   uint8_t *output, size_t output_size);
+                                                  uint32_t cost, const uint8_t *password,
+                                                  size_t password_length, const uint8_t *salt_before,
+                                                  size_t salt_before_length, const uint8_t *salt_after,
+                                                  size_t salt_after_length, uint8_t block_index,
+                                                  uint8_t *output, size_t output_size);
 
 psa_status_t sharkssl_psa_key_driver_mac(const uint8_t *input, uint8_t *mac,
                                          size_t *mac_length, int *handled,

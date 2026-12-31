@@ -10,24 +10,13 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: BaServerLib.h 7198 2026-12-16 14:29:00Z wini $
+ *   $Id: BaServerLib.h 7280 2026-12-30 21:45:56Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2002 - 2026
  *
- *   This software is copyrighted by and is the sole property of Real
- *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC. This
- *   software may only be used in accordance with the terms and
- *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied. Any unauthorized use,
- *   duplication, transmission, distribution, or disclosure of this
- *   software is expressly forbidden.
- *
- *   This Copyright notice may not be removed or modified without prior
- *   written consent of Real Time Logic LLC.
- *
- *   Real Time Logic LLC. reserves the right to modify this software
- *   without notice.
+ *   For the license terms applicable to this software, see the
+ *   accompanying licensing information or your license agreement
+ *   with Real Time Logic LLC.
  *
  *               https://realtimelogic.com
  ****************************************************************************
@@ -101,6 +90,18 @@ BAI_FUNC BaBool httpParseDate(const char* str, BaTime* result);
    @{
  */
  
+
+#if (BA_ENABLE_SHARKSSL && !SHARKSSL_PSA_CONSUMER) || \
+    (!BA_ENABLE_SHARKSSL && !defined(BA_BWS_GET_ENTROPY))
+/** Read len random bytes from the host operating system.
+ * Used for native SharkSSL seeding and by BWS without a port entropy hook
+ * when SharkSSL is disabled.
+ * @param[out] buf Caller-owned buffer. Clear it after use, even on failure.
+ * @param len Number of bytes to fill.
+ * @return Zero for a complete buffer, or -1 on failure. */
+BA_API int baHostGetEntropy(U8* buf, U16 len);
+#endif
+
 
 #ifdef INL_baConvBin2Hex
 

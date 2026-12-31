@@ -10,24 +10,13 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: SharkSslCon.h 7238 2026-12-20 18:43:41Z gianluca $
+ *   $Id: SharkSslCon.h 7280 2026-12-30 21:45:56Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2010 - 2026
  *
- *   This software is copyrighted by and is the sole property of Real
- *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC. This
- *   software may only be used in accordance with the terms and
- *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied. Any unauthorized use,
- *   duplication, transmission, distribution, or disclosure of this
- *   software is expressly forbidden.
- *
- *   This Copyright notice may not be removed or modified without prior
- *   written consent of Real Time Logic LLC.
- *
- *   Real Time Logic LLC. reserves the right to modify this software
- *   without notice.
+ *   For the license terms applicable to this software, see the
+ *   accompanying licensing information or your license agreement
+ *   with Real Time Logic LLC.
  *
  *               https://realtimelogic.com
  ****************************************************************************
@@ -237,6 +226,7 @@ const SharkSslHybridGroup *sharkssl_getPQCGroup(U16 id);
 #define sharkssl_hybridServerShareLen(g) ((g)->kemCtLen + (g)->ecShareLen)
 #define sharkssl_hybridSecretLen(g)      ((g)->ecLen + SHARKSSL_MLKEM_SECRET_LEN)
 #define SharkSslCon_initialHybrid(o) (&sharkssl_hybridGroups[(o)->initialHybridIndex])
+#define SharkSslCon_pqcRequiresTLS13(o) ((o)->pqcPolicy && ((o)->pqcPolicy != SHARKSSL_PQC_PREFER_HYBRID))
 
 typedef struct SharkSslHybridShare
 {
@@ -771,9 +761,6 @@ typedef struct SharkSslHSParam
          U8 masterSecret[SHARKSSL_MASTER_SECRET_LEN];
          U8 sharedSecret[2 * (SHARKSSL_MAX_DIGEST_LEN + SHARKSSL_MAX_KEY_LEN + SHARKSSL_MAX_BLOCK_LEN) + SHARKSSL_MAX_DIGEST_LEN];
          #endif
-         #if SHARKSSL_USE_SHA_512
-         SharkSslSha512Ctx sha512Ctx;
-         #endif
          #if SHARKSSL_ENABLE_DHE_RSA
          SharkSslDHParam dhParam;
          #endif
@@ -823,7 +810,7 @@ typedef struct SharkSslHSParam
          U8 *pskBinder;  /* first PskBinderEntry length byte */
          #endif
          #endif
-         #if (SHARKSSL_ENABLE_CLIENT_AUTH || (SHARKSSL_SSL_SERVER_CODE && (SHARKSSL_ENABLE_MLDSA_SIGN || (SHARKSSL_ENABLE_EDDSA && SHARKSSL_PSA_CONSUMER))))
+         #if (SHARKSSL_ENABLE_CLIENT_AUTH || (SHARKSSL_SSL_SERVER_CODE && (SHARKSSL_ENABLE_MLDSA_SIGN || SHARKSSL_HAS_EDDSA)))
          U16 signatureScheme;
          #endif
          #if SHARKSSL_ENABLE_HELLO_RETRY_REQUEST
@@ -859,6 +846,10 @@ typedef struct SharkSslHSParam
    #if SHARKSSL_USE_SHA_384
    SharkSslSha384Ctx sha384Ctx;
    #endif
+   #if (SHARKSSL_TLS_1_2 && SHARKSSL_USE_SHA_512)
+   /* ClientHello is hashed before version selection. Keep the transcript clear of TLS 1.3 key shares and HRR state. */
+   SharkSslSha512Ctx sha512Ctx;
+   #endif
    #endif
    #if SHARKSSL_HAS_X509
    SharkSslCertParsed *certParsed;  /* the selected cert */
@@ -866,7 +857,7 @@ typedef struct SharkSslHSParam
    SharkSslCertParam   certParam;   /* peer's cert */
    SharkSslSignParam   signParam;
    #endif
-   #if (SHARKSSL_ENABLE_ECDHE_RSA || SHARKSSL_ENABLE_ECDHE_ECDSA)
+   #if SHARKSSL_TLS_ECDH
    SharkSslECDHParam   ecdhParam;
    #endif
    SharkSslCipherSuite *cipherSuite;

@@ -10,24 +10,13 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: HttpServer.h 7228 2026-12-20 02:17:22Z wini $
+ *   $Id: HttpServer.h 7280 2026-12-30 21:45:56Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2003 - 2026
  *
- *   This software is copyrighted by and is the sole property of Real
- *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC. This
- *   software may only be used in accordance with the terms and
- *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied. Any unauthorized use,
- *   duplication, transmission, distribution, or disclosure of this
- *   software is expressly forbidden.
- *
- *   This Copyright notice may not be removed or modified without prior
- *   written consent of Real Time Logic LLC.
- *
- *   Real Time Logic LLC. reserves the right to modify this software
- *   without notice.
+ *   For the license terms applicable to this software, see the
+ *   accompanying licensing information or your license agreement
+ *   with Real Time Logic LLC.
  *
  *               https://realtimelogic.com
  ****************************************************************************
@@ -3807,6 +3796,19 @@ inline struct HttpServer* HttpConnection::getServer() {
 /** @} */ /* end of StdWebServer */
 
 /* Internal use */
+#if BA_ENABLE_SHARKSSL
+#define baHttpRandom sharkssl_rng
+#elif defined(BA_BWS_GET_ENTROPY)
+/* The port supplies the named function. Return zero only for a full buffer. */
+#ifdef __cplusplus
+extern "C"
+#endif
+int BA_BWS_GET_ENTROPY(U8* buf, U16 len);
+#define baHttpRandom BA_BWS_GET_ENTROPY
+#else
+#define baHttpRandom baHostGetEntropy
+#endif
+
 #if !BA_ENABLE_SHARKSSL || SHARKSSL_PSA_CONSUMER
 
 #define SHARKSSL_MD5_HASH_LEN       16
@@ -3840,7 +3842,8 @@ SHARKSSL_API void  SharkSslSha1Ctx_finish(SharkSslSha1Ctx*, U8 digest[SHARKSSL_S
 #if SHARKSSL_PSA_CONSUMER
 SHARKSSL_API int sharkssl_sha1(const U8* data, U32 len, U8* digest);
 #endif
-#if !BA_ENABLE_SHARKSSL
+#if !BA_ENABLE_SHARKSSL && !defined(__cplusplus)
+/* C++ already has the SharkSsl type from SoDispCon.h. */
 typedef void SharkSsl;
 #endif
 #endif

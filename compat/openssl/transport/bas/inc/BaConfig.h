@@ -10,24 +10,13 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: BaConfig.h 7239 2026-12-20 21:01:44Z wini $
+ *   $Id: BaConfig.h 7280 2026-12-30 21:45:56Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2023 - 2026
  *
- *   This software is copyrighted by and is the sole property of Real
- *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC. This
- *   software may only be used in accordance with the terms and
- *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied. Any unauthorized use,
- *   duplication, transmission, distribution, or disclosure of this
- *   software is expressly forbidden.
- *
- *   This Copyright notice may not be removed or modified without prior
- *   written consent of Real Time Logic LLC.
- *
- *   Real Time Logic LLC. reserves the right to modify this software
- *   without notice.
+ *   For the license terms applicable to this software, see the
+ *   accompanying licensing information or your license agreement
+ *   with Real Time Logic LLC.
  *
  *               https://realtimelogic.com
  ****************************************************************************
@@ -129,10 +118,10 @@
  * the corresponding components from BAS or from every generated package.
  */
 /** \def BA_ENABLE_AUTHENTICATION
- * Select the full-SDK BWS authenticator sources.
+ * Select Basic, Digest, and form authenticators in SDK and public BWS.
  *
- * Applies to: Full-SDK BWS source selection only; not a BAS, Mako, or Xedge
- * feature switch.
+ * Session support remains available when disabled. BAS, Mako, and Xedge
+ * retain their own authentication dependencies.
  *
  * See \ref baconfig_native for values, defaults, and requirements.
  */
@@ -486,6 +475,8 @@
  *
  * Applies to: Shared BAS/BWS native components; inherited by Mako/Xedge.
  * Keep value 1 for the supplied Mako and standalone Xedge startup code.
+ * With value 0, BWS sessions and Digest use OS randomness by default.
+ * Ports can define BA_BWS_GET_ENTROPY to name a random byte provider.
  *
  * See \ref baconfig_services for values, defaults, and requirements.
  */
@@ -620,23 +611,6 @@
 #endif
 #if (BA_ENABLE_TLS_TOOLS != 0) && (BA_ENABLE_TLS_TOOLS != 1)
 #error BA_ENABLE_TLS_TOOLS must be 0 or 1
-#endif
-
-/** \def BA_ENABLE_LUA_CBOR
- * Register CBOR during Mako or standalone Xedge startup; requires LPeg.
- *
- * Applies to: Mako Server and standalone Xedge. Both use this option;
- * BAS and BWS libraries do not register the module.
- *
- * Supply the module implementation and Lua resources. Custom BAS applications
- * must link and register the module themselves.
- * See \ref baconfig_host_modules for values, defaults, and requirements.
- */
-#ifndef BA_ENABLE_LUA_CBOR
-#define BA_ENABLE_LUA_CBOR 0
-#endif
-#if (BA_ENABLE_LUA_CBOR != 0) && (BA_ENABLE_LUA_CBOR != 1)
-#error BA_ENABLE_LUA_CBOR must be 0 or 1
 #endif
 
 /** \def BA_ENABLE_LUA_DEBUGGER

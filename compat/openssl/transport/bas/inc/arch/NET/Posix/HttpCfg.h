@@ -10,24 +10,13 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: HttpCfg.h 7202 2026-12-16 19:37:27Z wini $
+ *   $Id: HttpCfg.h 7280 2026-12-30 21:45:56Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2002 - 2026
  *
- *   This software is copyrighted by and is the sole property of Real
- *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC. This
- *   software may only be used in accordance with the terms and
- *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied. Any unauthorized use,
- *   duplication, transmission, distribution, or disclosure of this
- *   software is expressly forbidden.
- *
- *   This Copyright notice may not be removed or modified without prior
- *   written consent of Real Time Logic LLC.
- *
- *   Real Time Logic LLC. reserves the right to modify this software
- *   without notice.
+ *   For the license terms applicable to this software, see the
+ *   accompanying licensing information or your license agreement
+ *   with Real Time Logic LLC.
  *
  *               https://realtimelogic.com
  ****************************************************************************
@@ -157,7 +146,7 @@
             *((U32*)(o)->addr) = tempSockInPtr->sin_addr.s_addr;\
             (o)->isIp6=FALSE;\
          }\
-         else if(useIp6)\
+         else if(addrInfoPtr->ai_family == AF_INET6 && useIp6)\
          {\
             struct sockaddr_in6 * tempSockIn6Ptr =\
                (struct sockaddr_in6*)addrInfoPtr->ai_addr;\
@@ -166,6 +155,7 @@
          }\
          else\
             *(status)=-1;\
+         freeaddrinfo(retAddrInfoPtr);\
       }\
       else\
          *(status)=-1;\

@@ -10,24 +10,13 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: CSR.c 7243 2026-12-21 18:08:25Z wini $
+ *   $Id: CSR.c 7284 2026-12-31 03:42:52Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2018 - 2026
  *
- *   This software is copyrighted by and is the sole property of Real
- *   Time Logic LLC.  All rights, title, ownership, or other interests in
- *   the software remain the property of Real Time Logic LLC. This
- *   software may only be used in accordance with the terms and
- *   conditions stipulated in the corresponding license agreement under
- *   which the software has been supplied. Any unauthorized use,
- *   duplication, transmission, distribution, or disclosure of this
- *   software is expressly forbidden.
- *
- *   This Copyright notice may not be removed or modified without prior
- *   written consent of Real Time Logic LLC.
- *
- *   Real Time Logic LLC. reserves the right to modify this software
- *   without notice.
+ *   For the license terms applicable to this software, see the
+ *   accompanying licensing information or your license agreement
+ *   with Real Time Logic LLC.
  *
  *               https://realtimelogic.com
  ****************************************************************************
@@ -790,6 +779,58 @@ static int signCSRForTest(const char *name,
 
 
 /*
+ * Exercise the C signing modifier with one locally approved request. Check
+ * that failures return no certificate and the signer leaves the policy intact.
+ * Return zero if all cases match the expected result.
+ */
+static int selfSignedPolicyTest(const U8 *csrData, int csrDataLen, SharkSslKey privKey)
+{
+   static const struct
+   {
+      U8 type;
+      U8 accept;
+   } cases[] =
+   {
+      {SHARKSSL_CERT_PROFILE_TLS_CLIENT | SHARKSSL_CERT_SELF_SIGNED, 1},
+      {SHARKSSL_CERT_PROFILE_TLS_SERVER_SELF_SIGNED, 1}, /* compatibility */
+      {SHARKSSL_CERT_PROFILE_TLS_CLIENT, 0},
+      {SHARKSSL_CERT_PROFILE_TLS_SERVER, 0},
+      {SHARKSSL_CERT_PROFILE_TLS_CLIENT | SHARKSSL_CERT_SELF_SIGNED | 0x40, 0}, /* unknown modifier */
+      {SHARKSSL_CERT_PROFILE_TLS_SERVER_SELF_SIGNED | SHARKSSL_CERT_SELF_SIGNED, 0},
+      {SHARKSSL_CERT_PROFILE_OPCUA_CLIENT | SHARKSSL_CERT_SELF_SIGNED, 0} /* no URI */
+   };
+   SharkSslCertProfile profile;
+   unsigned int i;
+
+   profile.approveSANs = approveTestSANs;
+   profile.context = NULL;
+   profile.pathLenConstraint = 0xFFFF;
+   for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+   {
+      SharkSslCert cert = NULL;
+      int len, failed;
+
+      profile.type = cases[i].type;
+      len = SharkSslCert_signCSR(&cert, &profile, csrData, NULL, privKey,
+                                 "20261024000000", "20271024000000",
+                                 csrDataLen, i + 2, SHARKSSL_HASHID_SHA256);
+      failed = cases[i].accept ? ((len <= 0) || !cert) : ((len >= 0) || cert);
+      if (cert)
+      {
+         baFree((void*)cert);
+      }
+      if (failed || (profile.type != cases[i].type))
+      {
+         printf("FAIL self-signed policy %u\n", i);
+         return 1;
+      }
+   }
+   printf("PASS self-signed policies (%u)\n", i);
+   return 0;
+}
+
+
+/*
  * Create a self-signed TLS-server certificate and check that it is marked as
  * a non-CA identity. Self-signing does not grant authority to issue other
  * certificates. Return zero when the expected constraint is present,
@@ -831,11 +872,15 @@ static int selfSignedBasicConstraintsTest(void)
    profile.approveSANs = approveTestSANs;
    profile.context = NULL;
    profile.pathLenConstraint = 0xFFFF;
-   profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER_SELF_SIGNED;
+   if (selfSignedPolicyTest(csrData, csrDataLen, privKey))
+   {
+      goto cleanup;
+   }
+   profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER | SHARKSSL_CERT_SELF_SIGNED;
    certLen = SharkSslCert_signCSR(&cert, &profile, csrData, NULL, privKey,
                                  "20261024000000", "20271024000000",
                                  csrDataLen, 1, SHARKSSL_HASHID_SHA256);
-   if (certLen <= 0)
+   if ((certLen <= 0) || !cert)
    {
       printf("FAIL self-signed certificate (%d)\n", certLen);
       goto cleanup;
@@ -994,7 +1039,6 @@ static int mixedSigningTest(int dumpCerts)
    profile.approveSANs = NULL;
    profile.context = NULL;
    profile.pathLenConstraint = 1;
-   profile.type = SHARKSSL_CERT_PROFILE_ROOT_CA;
    if ((NULL == privKey) ||
        SharkSslASN1Create_CSR(&asn, privKey, SHARKSSL_HASHID_SHA256, &subject, NULL, &keyUsage, &nsCertType))
    {
@@ -1008,6 +1052,20 @@ static int mixedSigningTest(int dumpCerts)
    else
    {
       csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
+      /* A root CA already signs itself. Reject a leaf-only modifier. */
+      profile.type = SHARKSSL_CERT_PROFILE_ROOT_CA | SHARKSSL_CERT_SELF_SIGNED;
+      certLen = SharkSslCert_signCSR(&rejectedCert, &profile, csrData, NULL, privKey,
+                                    "20260823000000", "20270823000000", csrDataLen, 2, SHARKSSL_HASHID_SHA256);
+      if ((certLen >= 0) || (NULL != rejectedCert))
+      {
+         printf("FAIL self-signing modifier on CA\n");
+         failed++;
+         if (rejectedCert)
+         {
+            baFree((void*)rejectedCert);
+         }
+      }
+      profile.type = SHARKSSL_CERT_PROFILE_ROOT_CA;
       certLen = SharkSslCert_signCSR(&rootCert, &profile, csrData, NULL, privKey,
                                     "20260823000000", "20270823000000", csrDataLen, 2, SHARKSSL_HASHID_SHA256);
       SharkSslECCKey_free(privKey);
