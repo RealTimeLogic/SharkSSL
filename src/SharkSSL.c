@@ -18306,7 +18306,7 @@ static int _XzY0x1F(SharkSslCertProfile *_XzY0x1E5, const SharkSslCert userspace
       if ((selfSigned && (NULL != userspacememory)) ||
           ((NULL == userspacememory) && (!_XzY0x289 || (!selfSigned && !_XzY0x1FF))) ||
           (0xFFFF != _XzY0x1E5->pathLenConstraint) ||
-          (0 == _XzY0x1E) || (NULL == _XzY0x1E5->approveSANs))
+          (0 == _XzY0x1E) || (!selfSigned && (NULL == _XzY0x1E5->approveSANs)))
       {
          return -1;
       }
@@ -18719,7 +18719,7 @@ sharkssl_CSR_sign(SharkSslCert *unlockirqrestore,
       }
    }
 
-   if ((_XzY0x1E > 0) && _XzY0x21D.approveSANs(_XzY0x21D.context, panelshutdown, _XzY0x1E))
+   if ((_XzY0x1E > 0) && _XzY0x21D.approveSANs && _XzY0x21D.approveSANs(_XzY0x21D.context, panelshutdown, _XzY0x1E))
    {
       return -1;
    }

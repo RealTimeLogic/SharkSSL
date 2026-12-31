@@ -10,7 +10,7 @@
  ****************************************************************************
  *   PROGRAM MODULE
  *
- *   $Id: CSR.c 7284 2026-12-31 03:42:52Z wini $
+ *   $Id: CSR.c 7286 2026-12-31 04:13:51Z wini $
  *
  *   COPYRIGHT:  Real Time Logic LLC, 2018 - 2026
  *
@@ -779,7 +779,7 @@ static int signCSRForTest(const char *name,
 
 
 /*
- * Exercise the C signing modifier with one locally approved request. Check
+ * Exercise explicit self-signing without an approval callback. Check
  * that failures return no certificate and the signer leaves the policy intact.
  * Return zero if all cases match the expected result.
  */
@@ -802,7 +802,7 @@ static int selfSignedPolicyTest(const U8 *csrData, int csrDataLen, SharkSslKey p
    SharkSslCertProfile profile;
    unsigned int i;
 
-   profile.approveSANs = approveTestSANs;
+   profile.approveSANs = NULL;
    profile.context = NULL;
    profile.pathLenConstraint = 0xFFFF;
    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
@@ -959,26 +959,32 @@ static int mixedSigningTest(int dumpCerts)
    }
    else
    {
+      int i;
       csrDataLen = SharkSslASN1Create_getDataLen(&asn, &csrData);
       failed += signCSRForTest("RSA CA signs ECC CSR", csrData, csrDataLen,
                                (SharkSslCert)sharkSslRSACertCA_RTL, privKey);
-      profile.approveSANs = rejectTestSANs;
       profile.context = NULL;
       profile.pathLenConstraint = 0xFFFF;
       profile.type = SHARKSSL_CERT_PROFILE_TLS_SERVER;
-      certLen = SharkSslCert_signCSR(&intermediateCert, &profile, csrData,
-                                    (SharkSslCert)sharkSslRSACertCA_RTL, privKey,
-                                    "20260823000000", "20270823000000", csrDataLen, 4, SHARKSSL_HASHID_SHA256);
-      if ((certLen >= 0) || (NULL != intermediateCert))
+      /* The same valid CA request must fail for a missing or rejecting callback. */
+      for (i = 0; i < 2; i++)
       {
-         printf("FAIL rejected SAN policy\n");
-         failed++;
-         if (NULL != intermediateCert)
+         profile.approveSANs = i ? rejectTestSANs : NULL;
+         certLen = SharkSslCert_signCSR(&intermediateCert, &profile, csrData,
+                                       (SharkSslCert)sharkSslRSACertCA_RTL, privKey,
+                                       "20260823000000", "20270823000000", csrDataLen, 4, SHARKSSL_HASHID_SHA256);
+         if ((certLen >= 0) || (NULL != intermediateCert))
          {
-            baFree((void*)intermediateCert);
+            printf("FAIL rejected SAN policy\n");
+            failed++;
+            if (intermediateCert)
+            {
+               baFree((void*)intermediateCert);
+            }
+            break;
          }
       }
-      else
+      if (i == 2)
       {
          printf("PASS rejected SAN policy\n");
       }
