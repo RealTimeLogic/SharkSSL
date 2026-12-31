@@ -10191,7 +10191,7 @@ static SharkSslCon_RetVal _XzY0x17F(SharkSslCon *o,
                #endif
 
                
-               if ((((SharkSslCertList*)link)->certP.signatureAlgo == accessactive)
+               if (((SharkSslCertList*)link)->certP.signatureAlgo == accessactive
                    #if (SHARKSSL_TLS_1_3 && SHARKSSL_HAS_EDDSA)
                    || ((SHARKSSL_PROTOCOL_MINOR(SHARKSSL_PROTOCOL_TLS_1_3) == o->minor) &&
                        ((((SharkSslCertList*)link)->certP.signatureAlgo == SHARKSSL_SIGNATUREALGORITHM_ED25519) ||
